@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 TYPES = ("paragraphe", "figure")
-CHAMPS = ["id", "type", "chapitre", "section", "page", "figure", "texte",
+CHAMPS = ["id", "type", "chapitre", "section", "page", "page_fin", "figure", "texte",
           "figures_citees", "image"]
 
 
@@ -23,6 +23,8 @@ def _slug(s: str) -> str:
 def normaliser(brut: dict) -> dict:
     """Nettoie un article venu d'un JSON, d'un CSV ou du formulaire."""
     a = {k: brut.get(k) for k in CHAMPS}
+    if a.get("page") in (None, "") and brut.get("page_debut") not in (None, ""):
+        a["page"] = brut["page_debut"]
     for k, v in list(a.items()):
         if isinstance(v, str):
             v = v.strip()
@@ -36,14 +38,31 @@ def normaliser(brut: dict) -> dict:
     if isinstance(fc, str):
         fc = [x.strip() for x in fc.split(";") if x.strip()]
     a["figures_citees"] = fc or []
-    if a.get("page") is not None:
-        try:
-            a["page"] = int(a["page"])
-        except (TypeError, ValueError):
-            pass
+    _normaliser_pages(a)
     if a.get("chapitre") is not None:
         a["chapitre"] = str(a["chapitre"])
     return a
+
+
+def _entier(v):
+    """Convertit en entier si possible, sinon renvoie la valeur telle quelle."""
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return v
+
+
+def _normaliser_pages(a: dict) -> None:
+    """« 12 » -> page=12 ; « 12-14 » (ou 12–14, 12 à 14) -> page=12, page_fin=14."""
+    page, fin = a.get("page"), a.get("page_fin")
+    if isinstance(page, str):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:[-–—]|à|a)\s*(\d+)\s*", page)
+        if m:
+            page, fin = m.group(1), fin if fin is not None else m.group(2)
+    a["page"] = _entier(page) if page is not None else None
+    a["page_fin"] = _entier(fin) if fin is not None else None
+    if a["page_fin"] == a["page"]:
+        a["page_fin"] = None
 
 
 def valider(a: dict) -> list[str]:
@@ -58,7 +77,14 @@ def valider(a: dict) -> list[str]:
     if a.get("type") == "figure" and not a.get("figure"):
         err.append("nom de figure manquant (ex. « Figure 1.3 »)")
     if a.get("page") is not None and not isinstance(a["page"], int):
-        err.append(f"page non numérique : {a['page']!r}")
+        err.append(f"page non numérique : {a['page']!r} (attendu : 12 ou 12-14)")
+    if a.get("page_fin") is not None:
+        if not isinstance(a["page_fin"], int):
+            err.append(f"page de fin non numérique : {a['page_fin']!r}")
+        elif a.get("page") is None:
+            err.append("page de fin sans page de début")
+        elif isinstance(a["page"], int) and a["page_fin"] < a["page"]:
+            err.append(f"page de fin ({a['page_fin']}) avant la page de début ({a['page']})")
     return err
 
 

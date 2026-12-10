@@ -65,7 +65,8 @@ with t_saisie:
         col1, col2, col3 = st.columns(3)
         chapitre = col1.text_input("Chapitre *", placeholder="1")
         section = col2.text_input("Section", placeholder="1-3")
-        page = col3.text_input("Page", placeholder="12")
+        page = col3.text_input("Page(s)", placeholder="12 ou 12-14",
+                               help="Une page (12) ou une plage si l'article s'étend sur plusieurs pages (12-14).")
         figure = image = None
         if type_ == "figure":
             figure = st.text_input("Nom de la figure *", placeholder="Figure 1.3")

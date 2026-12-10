@@ -32,7 +32,9 @@ L'appli s'ouvre dans le navigateur avec quatre onglets : **Importer un fichier**
 | `chapitre` | oui | ex. `1` | ex. `1` |
 | `texte` | oui | texte du paragraphe | légende |
 | `figure` | figure seulement | – | ex. `Figure 1.3` |
-| `section`, `page` | non | | |
+| `section` | non | | |
+| `page` | non | page du livre : `12`, ou une plage `12-14` si l'article s'étend sur plusieurs pages | |
+| `page_fin` | non | dernière page (rempli automatiquement à partir de `12-14`) | |
 | `figures_citees` | non | figures citées dans le paragraphe (liste JSON, ou séparées par `;` en CSV) | – |
 | `image` | non | – | chemin relatif, ex. `images/figure_1_3.png` |
 | `id` | non | généré : `ch1-p-<empreinte du texte>` | généré : `ch1-fig-1-3` |
