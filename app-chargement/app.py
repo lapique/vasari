@@ -14,6 +14,11 @@ st.set_page_config(page_title="RAG immunobiologie : chargement", layout="wide")
 depot = Depot(Path(__file__).parent / "data")
 
 st.title("Chargement des articles")
+
+# Message affiché après un rechargement de la page (st.rerun efface les messages).
+if "message" in st.session_state:
+    st.success(st.session_state.pop("message"))
+
 articles = depot.tous()
 nb_p = sum(a["type"] == "paragraphe" for a in articles)
 c1, c2, c3 = st.columns(3)
@@ -49,8 +54,8 @@ with t_import:
                 for img in images or []:
                     depot.enregistrer_image(img.name, img.getvalue())
                 stats = depot.ajouter(valides, remplacer=remplacer)
-                st.success(f"{stats['ajoutes']} ajoutés, {stats['remplaces']} remplacés, "
-                           f"{stats['ignores']} ignorés.")
+                st.session_state["message"] = (f"{stats['ajoutes']} ajoutés, {stats['remplaces']} remplacés, "
+                                               f"{stats['ignores']} ignorés.")
                 st.rerun()
 
 # --- Saisie manuelle ------------------------------------------------------------
@@ -60,7 +65,8 @@ with t_saisie:
         col1, col2, col3 = st.columns(3)
         chapitre = col1.text_input("Chapitre *", placeholder="1")
         section = col2.text_input("Section", placeholder="1-3")
-        page = col3.text_input("Page", placeholder="12")
+        page = col3.text_input("Page(s)", placeholder="12 ou 12-14",
+                               help="Une page (12) ou une plage si l'article s'étend sur plusieurs pages (12-14).")
         figure = image = None
         if type_ == "figure":
             figure = st.text_input("Nom de la figure *", placeholder="Figure 1.3")
@@ -82,7 +88,10 @@ with t_saisie:
                 if image is not None:
                     a["image"] = depot.enregistrer_image(image.name, image.getvalue())
                 depot.ajouter([a])
-                st.success(f"Article enregistré ({a['id']}).")
+                # Recharger la page pour que les compteurs et l'onglet Parcourir
+                # voient le nouvel article (ils sont calculés au début du script).
+                st.session_state["message"] = f"Article enregistré ({a['id']}). Il est visible dans l'onglet Parcourir."
+                st.rerun()
 
 # --- Parcourir ------------------------------------------------------------------
 with t_liste:
@@ -111,7 +120,7 @@ with t_liste:
         a_suppr = st.multiselect("Articles à supprimer", vue["id"].tolist())
         if st.button("Supprimer", disabled=not a_suppr):
             n = depot.supprimer(a_suppr)
-            st.success(f"{n} articles supprimés.")
+            st.session_state["message"] = f"{n} articles supprimés."
             st.rerun()
 
 # --- Export ---------------------------------------------------------------------
