@@ -34,7 +34,8 @@ def figures_citees(texte: str) -> list[str]:
 
 def decouper(texte: str) -> tuple[list[str], list[dict]]:
     """Renvoie (paragraphes, figures) ; figures = [{"figure": "Fig. 1.1", "texte": légende}]."""
-    texte = texte.replace("\r\n", "\n").replace("\r", "\n")
+    # splitlines() reconnaît aussi les sauts de ligne « exotiques » des ebooks
+    # (U+2028, U+2029, \x0b, \x0c, \x85…), pas seulement \n.
     paragraphes: list[str] = []
     figures: list[dict] = []
     courant: list[str] = []
@@ -46,7 +47,7 @@ def decouper(texte: str) -> tuple[list[str], list[dict]]:
                 paragraphes.append(p)
             courant.clear()
 
-    for ligne in texte.split("\n"):
+    for ligne in texte.splitlines():
         m = _LEGENDE.match(ligne)
         if m:
             fermer()
