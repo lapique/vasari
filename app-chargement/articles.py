@@ -167,3 +167,14 @@ class Depot:
         chemin = self.images / Path(nom).name
         chemin.write_bytes(contenu)
         return f"images/{chemin.name}"
+
+    def attacher_image(self, id_: str, nom: str, contenu: bytes) -> str:
+        """Enregistre l'image et la rattache à l'article figure existant (pas de nouvel article)."""
+        articles = self.tous()
+        for a in articles:
+            if a["id"] == id_:
+                # Nom de fichier basé sur l'id : deux figures ne s'écrasent pas.
+                a["image"] = self.enregistrer_image(f"{id_}{Path(nom).suffix.lower()}", contenu)
+                self._ecrire(articles)
+                return a["image"]
+        raise KeyError(id_)

@@ -16,6 +16,15 @@ depot = Depot(Path(__file__).parent / "data")
 
 st.title("Chargement des articles")
 
+
+def afficher_image(zone, chemin, **kw):
+    """Affiche une image sans faire planter la page si le fichier est illisible."""
+    try:
+        zone.image(str(chemin), **kw)
+    except Exception:  # noqa: BLE001
+        zone.warning(f"Image illisible : {Path(chemin).name}")
+
+
 # Message affiché après un rechargement de la page (st.rerun efface les messages).
 if "message" in st.session_state:
     st.success(st.session_state.pop("message"))
@@ -27,8 +36,9 @@ c1.metric("Articles", len(articles))
 c2.metric("Paragraphes", nb_p)
 c3.metric("Figures", len(articles) - nb_p)
 
-t_import, t_decoupe, t_saisie, t_liste, t_export = st.tabs(
-    ["Importer un fichier", "Coller un long texte", "Saisir un article", "Parcourir", "Exporter"])
+t_import, t_decoupe, t_saisie, t_images, t_liste, t_export = st.tabs(
+    ["Importer un fichier", "Coller un long texte", "Saisir un article", "Ajouter les images",
+     "Parcourir", "Exporter"])
 
 # --- Import -----------------------------------------------------------------
 with t_import:
@@ -158,19 +168,46 @@ with t_saisie:
             figure = st.text_input("Nom de la figure *", placeholder="Figure 1.3")
             texte = st.text_area("Légende *", height=150)
             image = st.file_uploader("Image (facultatif)", type=["png", "jpg", "jpeg", "gif", "webp"])
-            figures_citees = ""
+            cites_txt = ""
         else:
             texte = st.text_area("Texte du paragraphe *", height=250)
-            figures_citees = st.text_input("Figures citées (séparées par ;)", placeholder="Figure 1.3; Figure 1.4")
+            cites_txt = st.text_input("Figures citées (séparées par ;)", placeholder="Figure 1.3; Figure 1.4")
         id_ = st.text_input("Id (laisser vide pour le générer)")
         if st.form_submit_button("Enregistrer", type="primary"):
-            a = normaliser({"id": id_, "type": type_, "chapitre": chapitre, "section": section,
-                            "page": page or None, "figure": figure, "texte": texte,
-                            "figures_citees": figures_citees})
+            base = {"chapitre": chapitre, "section": section, "page": page or None}
+            a = normaliser({"id": id_, "type": type_, **base, "figure": figure, "texte": texte,
+                            "figures_citees": cites_txt})
             err = valider(a)
+            paras, figs = decouper(texte or "") if type_ == "paragraphe" else ([], [])
             if err:
                 st.error(" ; ".join(err))
+            elif figs:
+                # Le texte contient des légendes « Fig. X.Y … » : on les extrait en articles figure
+                # et on enregistre le texte restant, un article par paragraphe.
+                existants = {x["id"] for x in articles}
+                nouvelles = [normaliser({"type": "figure", **base, "figure": f["figure"], "texte": f["texte"]})
+                             for f in figs]
+                deja = [f["figure"] for f in nouvelles if Depot.nouvel_id(dict(f)) in existants]
+                nouvelles = [f for f in nouvelles if f["figure"] not in deja]
+                cites_saisies = a["figures_citees"]
+                paragraphes = []
+                for p_ in paras:
+                    cites = figures_citees(p_)
+                    cites += [c for c in cites_saisies if c not in cites]
+                    paragraphes.append(normaliser({"type": "paragraphe", **base, "texte": p_,
+                                                   "figures_citees": "; ".join(cites)}))
+                depot.ajouter(paragraphes + nouvelles)
+                msg = (f"{len(paragraphes)} paragraphe(s) et {len(nouvelles)} figure(s) enregistrés "
+                       f"({', '.join(f['figure'] for f in nouvelles) or 'aucune nouvelle'}).")
+                if deja:
+                    msg += f" Déjà présentes, non dupliquées : {', '.join(deja)}."
+                if nouvelles:
+                    msg += " Ajoutez leurs images dans l'onglet « Ajouter les images »."
+                st.session_state["message"] = msg
+                st.rerun()
             else:
+                if type_ == "paragraphe" and not a["figures_citees"]:
+                    a["figures_citees"] = figures_citees(a["texte"])
                 if image is not None:
                     a["image"] = depot.enregistrer_image(image.name, image.getvalue())
                 depot.ajouter([a])
@@ -178,6 +215,41 @@ with t_saisie:
                 # voient le nouvel article (ils sont calculés au début du script).
                 st.session_state["message"] = f"Article enregistré ({a['id']}). Il est visible dans l'onglet Parcourir."
                 st.rerun()
+
+# --- Images des figures -----------------------------------------------------------
+with t_images:
+    figures = [x for x in articles if x["type"] == "figure"]
+    sans_image = [x for x in figures if not x.get("image") or not (depot.dossier / x["image"]).exists()]
+    if not figures:
+        st.info("Aucune figure pour l'instant. Les figures sont créées automatiquement quand le texte "
+                "collé ou saisi contient des légendes « Fig. 1.1 … ».")
+    elif not sans_image:
+        st.success(f"Les {len(figures)} figures ont toutes une image.")
+    else:
+        st.write(f"**{len(sans_image)} figure(s) sans image.** Pour chacune, choisissez le fichier image "
+                 "puis cliquez sur « Attacher l'image ».")
+        for f in sans_image:
+            with st.container(border=True):
+                st.markdown(f"**{f.get('figure')}** (chapitre {f.get('chapitre')}) : {(f.get('texte') or '')[:200]}")
+                img = st.file_uploader("Image", type=["png", "jpg", "jpeg", "gif", "webp"],
+                                       key=f"img_{f['id']}", label_visibility="collapsed")
+                if st.button("Attacher l'image", key=f"attacher_{f['id']}", disabled=img is None):
+                    depot.attacher_image(f["id"], img.name, img.getvalue())
+                    st.session_state["message"] = f"Image attachée à {f.get('figure')}."
+                    st.rerun()
+    avec_image = [x for x in figures if x not in sans_image]
+    if avec_image:
+        with st.expander(f"Figures qui ont déjà une image ({len(avec_image)}) : changer l'image"):
+            for f in avec_image:
+                c_img, c_txt = st.columns([1, 3])
+                afficher_image(c_img, depot.dossier / f["image"])
+                c_txt.markdown(f"**{f.get('figure')}** : {(f.get('texte') or '')[:150]}")
+                img = c_txt.file_uploader("Nouvelle image", type=["png", "jpg", "jpeg", "gif", "webp"],
+                                          key=f"img2_{f['id']}")
+                if c_txt.button("Remplacer l'image", key=f"remplacer_{f['id']}", disabled=img is None):
+                    depot.attacher_image(f["id"], img.name, img.getvalue())
+                    st.session_state["message"] = f"Image de {f.get('figure')} remplacée."
+                    st.rerun()
 
 # --- Parcourir ------------------------------------------------------------------
 with t_liste:
@@ -213,7 +285,7 @@ with t_liste:
             a = par_id[choix]
             st.json(a)
             if a.get("image") and (depot.dossier / a["image"]).exists():
-                st.image(str(depot.dossier / a["image"]), caption=a.get("figure"))
+                afficher_image(st, depot.dossier / a["image"], caption=a.get("figure"))
             if st.session_state.get("a_confirmer") != choix:
                 if st.button("🗑️ Supprimer cet article", key="suppr"):
                     st.session_state["a_confirmer"] = choix
