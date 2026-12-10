@@ -1,0 +1,49 @@
+# Appli de chargement des articles (RAG immunobiologie)
+
+Première version pour charger les « articles » du livre : des **paragraphes** (texte)
+et des **figures** (nom de figure + légende, image facultative).
+
+## Récupérer et lancer
+
+Il faut Python 3.10 ou plus récent et Git.
+
+```bash
+git clone https://github.com/lapique/vasari.git
+cd vasari/app-chargement
+python -m venv .venv
+source .venv/bin/activate      # sous Windows : .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Pour récupérer plus tard les nouvelles versions : `git pull` dans le dossier `vasari`.
+
+Le dossier `data/` (vos articles chargés) reste sur votre ordinateur : il est exclu de Git
+par le fichier `.gitignore` à la racine du dépôt.
+
+L'appli s'ouvre dans le navigateur avec quatre onglets : **Importer un fichier**,
+**Saisir un article**, **Parcourir** (filtres, recherche, suppression) et **Exporter**.
+
+## Format d'un article
+
+| Champ | Obligatoire | Paragraphe | Figure |
+|---|---|---|---|
+| `type` | oui | `paragraphe` | `figure` |
+| `chapitre` | oui | ex. `1` | ex. `1` |
+| `texte` | oui | texte du paragraphe | légende |
+| `figure` | figure seulement | – | ex. `Figure 1.3` |
+| `section`, `page` | non | | |
+| `figures_citees` | non | figures citées dans le paragraphe (liste JSON, ou séparées par `;` en CSV) | – |
+| `image` | non | – | chemin relatif, ex. `images/figure_1_3.png` |
+| `id` | non | généré : `ch1-p-<empreinte du texte>` | généré : `ch1-fig-1-3` |
+
+Formats acceptés : `.json` (liste d'articles), `.jsonl` (un article par ligne), `.csv`
+(séparateur `;` ou `,`, en UTF-8). Exemples dans `exemples/`.
+
+Les ids générés sont stables : réimporter le même fichier remplace les articles au lieu
+de les dupliquer.
+
+## Stockage
+
+- `data/articles.jsonl` : tous les articles, un par ligne (entrée de l'étape d'indexation).
+- `data/images/` : images des figures.
