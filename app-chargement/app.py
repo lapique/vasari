@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from articles import TYPES, Depot, lire_fichier, normaliser, valider
-from decoupage import decouper, figures_citees
+from decoupage import decouper_articles, figures_citees
 
 st.set_page_config(page_title="RAG immunobiologie : chargement", layout="wide")
 depot = Depot(Path(__file__).parent / "data")
@@ -83,22 +83,23 @@ with t_decoupe:
     if decouper_clic and not (d_texte.strip() and d_chap.strip()):
         st.error("Remplissez au moins le chapitre et le texte à découper.")
     elif decouper_clic:
-        paras, figs = decouper(d_texte)
+        elements = decouper_articles(d_texte)
+        paras = [e["texte"] for e in elements if e["type"] == "paragraphe"]
         par_id = {x["id"]: x for x in articles}
         lignes = []
-        for f in figs:
-            a = normaliser({"type": "figure", "chapitre": d_chap, "section": d_sect, "page": d_page or None,
-                            "figure": f["figure"], "texte": f["texte"]})
+        # Dans l'ordre de lecture : chaque figure apparaît là où était sa légende.
+        for e in elements:
+            a = normaliser({"type": e["type"], "chapitre": d_chap, "figure": e.get("figure"), "texte": e["texte"]})
             existe = Depot.nouvel_id(a) in par_id
-            lignes.append({"garder": not existe, "type": "figure", "figure": f["figure"], "texte": f["texte"],
-                           "figures_citees": "",
-                           "remarque": "déjà présente : non dupliquée (image gardée)" if existe else "nouvelle"})
-        for p in paras:
-            a = normaliser({"type": "paragraphe", "chapitre": d_chap, "texte": p})
-            existe = Depot.nouvel_id(a) in par_id
-            lignes.append({"garder": not existe, "type": "paragraphe", "figure": "", "texte": p,
-                           "figures_citees": "; ".join(figures_citees(p)),
-                           "remarque": "déjà présent" if existe else "nouveau"})
+            if e["type"] == "figure":
+                remarque = "déjà présente : non dupliquée (image gardée)" if existe else "nouvelle figure"
+            else:
+                remarque = "déjà présent" if existe else "nouveau"
+            lignes.append({"garder": not existe, "type": e["type"], "figure": e.get("figure") or "",
+                           "section": e.get("section") or d_sect, "titre_section": e.get("titre_section") or "",
+                           "texte": e["texte"],
+                           "figures_citees": "; ".join(figures_citees(e["texte"])) if e["type"] == "paragraphe" else "",
+                           "remarque": remarque})
         # Anciens articles qui contenaient déjà tout ce texte en un seul bloc.
         debut = paras[0][:80] if paras else None
         anciens = [x["id"] for x in articles if debut and x["type"] == "paragraphe"
@@ -130,7 +131,9 @@ with t_decoupe:
             m = dec["meta"]
             nouveaux, erreurs = [], []
             for r in a_garder:
-                a = normaliser({"type": r["type"], "chapitre": m["chapitre"], "section": m["section"],
+                a = normaliser({"type": r["type"], "chapitre": m["chapitre"],
+                                "section": r.get("section") or m["section"],
+                                "titre_section": r.get("titre_section") or None,
                                 "page": m["page"] or None, "figure": r.get("figure") or None,
                                 "texte": r.get("texte"), "figures_citees": r.get("figures_citees") or ""})
                 err = valider(a)
@@ -178,23 +181,27 @@ with t_saisie:
             a = normaliser({"id": id_, "type": type_, **base, "figure": figure, "texte": texte,
                             "figures_citees": cites_txt})
             err = valider(a)
-            paras, figs = decouper(texte or "") if type_ == "paragraphe" else ([], [])
+            elements = decouper_articles(texte or "") if type_ == "paragraphe" else []
+            figs = [e for e in elements if e["type"] == "figure"]
+            paras = [e for e in elements if e["type"] == "paragraphe"]
             if err:
                 st.error(" ; ".join(err))
             elif figs:
                 # Le texte contient des légendes « Fig. X.Y … » : on les extrait en articles figure
                 # et on enregistre le texte restant, un article par paragraphe.
                 existants = {x["id"] for x in articles}
-                nouvelles = [normaliser({"type": "figure", **base, "figure": f["figure"], "texte": f["texte"]})
-                             for f in figs]
+                def avec_section(e):
+                    return {**base, **{k: e[k] for k in ("section", "titre_section") if e.get(k)}}
+                nouvelles = [normaliser({"type": "figure", **avec_section(f), "figure": f["figure"],
+                                         "texte": f["texte"]}) for f in figs]
                 deja = [f["figure"] for f in nouvelles if Depot.nouvel_id(dict(f)) in existants]
                 nouvelles = [f for f in nouvelles if f["figure"] not in deja]
                 cites_saisies = a["figures_citees"]
                 paragraphes = []
-                for p_ in paras:
-                    cites = figures_citees(p_)
+                for e in paras:
+                    cites = figures_citees(e["texte"])
                     cites += [c for c in cites_saisies if c not in cites]
-                    paragraphes.append(normaliser({"type": "paragraphe", **base, "texte": p_,
+                    paragraphes.append(normaliser({"type": "paragraphe", **avec_section(e), "texte": e["texte"],
                                                    "figures_citees": "; ".join(cites)}))
                 depot.ajouter(paragraphes + nouvelles)
                 msg = (f"{len(paragraphes)} paragraphe(s) et {len(nouvelles)} figure(s) enregistrés "
@@ -263,6 +270,10 @@ with t_liste:
         fchap = f2.multiselect("Chapitre", chapitres)
         recherche = f3.text_input("Rechercher dans le texte")
         vue = df[df["type"].isin(ftype)]
+        if set(ftype) != set(TYPES):
+            st.warning("Filtre actif : seuls les articles de type "
+                       f"« {', '.join(ftype) or 'aucun'} » sont affichés. "
+                       "Remettez « paragraphe » et « figure » dans le filtre Type pour tout voir.")
         if fchap:
             vue = vue[vue["chapitre"].isin(fchap)]
         if recherche:
