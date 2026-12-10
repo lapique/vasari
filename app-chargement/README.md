@@ -21,8 +21,21 @@ Pour récupérer plus tard les nouvelles versions : `git pull` dans le dossier `
 Le dossier `data/` (vos articles chargés) reste sur votre ordinateur : il est exclu de Git
 par le fichier `.gitignore` à la racine du dépôt.
 
-L'appli s'ouvre dans le navigateur avec quatre onglets : **Importer un fichier**,
-**Saisir un article**, **Parcourir** (filtres, recherche ; choisir un article puis « Supprimer cet article » pour l'effacer) et **Exporter**.
+L'appli s'ouvre dans le navigateur avec cinq onglets : **Importer un fichier**,
+**Coller un long texte**, **Saisir un article**, **Parcourir** (filtres, recherche ; choisir un article puis « Supprimer cet article » pour l'effacer) et **Exporter**.
+
+## Coller un long texte
+
+Pour une section copiée d'un ebook : indiquer le chapitre, la section et les pages, coller le texte,
+puis cliquer sur **Découper**.
+
+- Un article **paragraphe** par paragraphe (les paragraphes sont séparés par une ligne vide).
+- Chaque ligne qui commence par « Fig. 1.1 » (ou « Figure 1.1 »), souvent précédée du caractère ￼,
+  devient un article **figure** et est retirée du paragraphe. Les ￼ sont supprimés.
+- Les figures citées (« Fig. 1.1 », « Figs. 1.3 and 1.4 ») sont remplies automatiquement.
+- Une figure déjà présente n'est pas dupliquée et garde son image.
+- Un aperçu modifiable s'affiche avant l'enregistrement. Si un ancien article contenait tout le
+  texte en un seul bloc, l'appli propose de le supprimer.
 
 ## Format d'un article
 
