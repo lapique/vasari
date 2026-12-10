@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from articles import TYPES, Depot, lire_fichier, normaliser, valider
+from decoupage import decouper, figures_citees
 
 st.set_page_config(page_title="RAG immunobiologie : chargement", layout="wide")
 depot = Depot(Path(__file__).parent / "data")
@@ -26,8 +27,8 @@ c1.metric("Articles", len(articles))
 c2.metric("Paragraphes", nb_p)
 c3.metric("Figures", len(articles) - nb_p)
 
-t_import, t_saisie, t_liste, t_export = st.tabs(
-    ["Importer un fichier", "Saisir un article", "Parcourir", "Exporter"])
+t_import, t_decoupe, t_saisie, t_liste, t_export = st.tabs(
+    ["Importer un fichier", "Coller un long texte", "Saisir un article", "Parcourir", "Exporter"])
 
 # --- Import -----------------------------------------------------------------
 with t_import:
@@ -57,6 +58,91 @@ with t_import:
                 st.session_state["message"] = (f"{stats['ajoutes']} ajoutés, {stats['remplaces']} remplacés, "
                                                f"{stats['ignores']} ignorés.")
                 st.rerun()
+
+# --- Découpage d'un long texte ------------------------------------------------------
+with t_decoupe:
+    st.write("Collez une section entière du livre. L'appli la découpe en **un article par paragraphe** "
+             "(paragraphes séparés par une ligne vide) et transforme chaque légende "
+             "(ligne qui commence par « Fig. 1.1 ») en **article figure**.")
+    d1, d2, d3 = st.columns(3)
+    d_chap = d1.text_input("Chapitre *", placeholder="1", key="d_chap")
+    d_sect = d2.text_input("Section", placeholder="1-0", key="d_sect")
+    d_page = d3.text_input("Page(s)", placeholder="1-2", key="d_page")
+    d_texte = st.text_area("Texte à découper", height=300, key="d_texte")
+    decouper_clic = st.button("Découper", type="primary")
+    if decouper_clic and not (d_texte.strip() and d_chap.strip()):
+        st.error("Remplissez au moins le chapitre et le texte à découper.")
+    elif decouper_clic:
+        paras, figs = decouper(d_texte)
+        par_id = {x["id"]: x for x in articles}
+        lignes = []
+        for f in figs:
+            a = normaliser({"type": "figure", "chapitre": d_chap, "section": d_sect, "page": d_page or None,
+                            "figure": f["figure"], "texte": f["texte"]})
+            existe = Depot.nouvel_id(a) in par_id
+            lignes.append({"garder": not existe, "type": "figure", "figure": f["figure"], "texte": f["texte"],
+                           "figures_citees": "",
+                           "remarque": "déjà présente : non dupliquée (image gardée)" if existe else "nouvelle"})
+        for p in paras:
+            a = normaliser({"type": "paragraphe", "chapitre": d_chap, "texte": p})
+            existe = Depot.nouvel_id(a) in par_id
+            lignes.append({"garder": not existe, "type": "paragraphe", "figure": "", "texte": p,
+                           "figures_citees": "; ".join(figures_citees(p)),
+                           "remarque": "déjà présent" if existe else "nouveau"})
+        # Anciens articles qui contenaient déjà tout ce texte en un seul bloc.
+        debut = paras[0][:80] if paras else None
+        anciens = [x["id"] for x in articles if debut and x["type"] == "paragraphe"
+                   and debut in " ".join((x.get("texte") or "").split()) and len(x["texte"]) > len(paras[0]) + 50]
+        st.session_state["decoupe"] = {"lignes": lignes, "anciens": anciens,
+                                       "n": st.session_state.get("decoupe_n", 0) + 1,
+                                       "meta": {"chapitre": d_chap, "section": d_sect, "page": d_page}}
+
+    dec = st.session_state.get("decoupe")
+    if dec:
+        st.session_state["decoupe_n"] = dec["n"]
+        nb_p = sum(l["type"] == "paragraphe" for l in dec["lignes"])
+        st.write(f"**Aperçu : {nb_p} paragraphes et {len(dec['lignes']) - nb_p} figures.** "
+                 "Vous pouvez corriger le texte dans le tableau et décocher « garder » pour ignorer une ligne.")
+        edite = st.data_editor(
+            pd.DataFrame(dec["lignes"]), hide_index=True, width="stretch", key=f"d_editeur_{dec['n']}",
+            disabled=["type", "remarque"],
+            column_config={"garder": st.column_config.CheckboxColumn("garder", width="small"),
+                           "texte": st.column_config.TextColumn("texte", width="large"),
+                           "figures_citees": st.column_config.TextColumn("figures citées (séparées par ;)")})
+        suppr_anciens = []
+        if dec["anciens"]:
+            if st.checkbox(f"Supprimer l'ancien article qui contenait tout ce texte en un seul bloc "
+                           f"({', '.join(dec['anciens'])})", value=True, key="d_suppr_anciens"):
+                suppr_anciens = dec["anciens"]
+        a_garder = [r for r in edite.to_dict("records") if r.get("garder")]
+        e1, e2 = st.columns(2)
+        if e1.button(f"Enregistrer les {len(a_garder)} articles", type="primary", disabled=not a_garder):
+            m = dec["meta"]
+            nouveaux, erreurs = [], []
+            for r in a_garder:
+                a = normaliser({"type": r["type"], "chapitre": m["chapitre"], "section": m["section"],
+                                "page": m["page"] or None, "figure": r.get("figure") or None,
+                                "texte": r.get("texte"), "figures_citees": r.get("figures_citees") or ""})
+                err = valider(a)
+                (erreurs.append(f"{(a['texte'] or '')[:40]}… : {'; '.join(err)}") if err else nouveaux.append(a))
+            if erreurs:
+                st.error("À corriger avant d'enregistrer :\n\n" + "\n\n".join(erreurs))
+            else:
+                # Une figure déjà présente garde son image : on ne remplace que le texte des nouvelles.
+                existants = {x["id"] for x in depot.tous()}
+                nouveaux = [a for a in nouveaux
+                            if not (a["type"] == "figure" and Depot.nouvel_id(dict(a)) in existants)]
+                stats = depot.ajouter(nouveaux)
+                n_suppr = depot.supprimer(suppr_anciens) if suppr_anciens else 0
+                st.session_state.pop("decoupe", None)
+                st.session_state["message"] = (
+                    f"{stats['ajoutes']} articles ajoutés, {stats['remplaces']} remplacés"
+                    + (f", ancien article supprimé." if n_suppr else ".")
+                    + " Ils sont visibles dans l'onglet Parcourir.")
+                st.rerun()
+        if e2.button("Annuler le découpage"):
+            st.session_state.pop("decoupe", None)
+            st.rerun()
 
 # --- Saisie manuelle ------------------------------------------------------------
 with t_saisie:
