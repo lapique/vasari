@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 TYPES = ("paragraphe", "figure")
-CHAMPS = ["id", "type", "chapitre", "section", "page", "page_fin", "figure", "texte",
+CHAMPS = ["id", "type", "chapitre", "section", "titre_section", "page", "page_fin", "figure", "texte",
           "figures_citees", "image"]
 
 

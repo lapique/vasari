@@ -30,8 +30,10 @@ Pour une section copiée d'un ebook : indiquer le chapitre, la section et les pa
 puis cliquer sur **Découper**.
 
 - Un article **paragraphe** par paragraphe (les paragraphes sont séparés par une ligne vide).
-- Chaque ligne qui commence par « Fig. 1.1 » (ou « Figure 1.1 »), souvent précédée du caractère ￼,
-  devient un article **figure** et est retirée du paragraphe. Les ￼ sont supprimés.
+- Chaque ligne qui commence par « Fig. 1.1 » (ou « Figure 1.1 »), souvent précédée du caractère ￼
+  ou �, devient un article **figure** et est retirée du paragraphe. Ces caractères sont supprimés.
+- Un numéro de section seul sur sa ligne (ex. `1-8`) suivi du titre de la section sur la ligne
+  suivante change la section des articles qui suivent ; le titre est gardé dans `titre_section`.
 - Les figures citées (« Fig. 1.1 », « Figs. 1.3 and 1.4 ») sont remplies automatiquement.
 - Une figure déjà présente n'est pas dupliquée et garde son image.
 - Un aperçu modifiable s'affiche avant l'enregistrement. Si un ancien article contenait tout le
@@ -57,6 +59,7 @@ existant. Les figures qui ont déjà une image peuvent aussi la changer.
 | `texte` | oui | texte du paragraphe | légende |
 | `figure` | figure seulement | – | ex. `Figure 1.3` |
 | `section` | non | | |
+| `titre_section` | non | titre de la section (rempli par le découpage) | |
 | `page` | non | page du livre : `12`, ou une plage `12-14` si l'article s'étend sur plusieurs pages | |
 | `page_fin` | non | dernière page (rempli automatiquement à partir de `12-14`) | |
 | `figures_citees` | non | figures citées dans le paragraphe (liste JSON, ou séparées par `;` en CSV) | – |
