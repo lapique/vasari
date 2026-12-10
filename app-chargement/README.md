@@ -21,8 +21,8 @@ Pour récupérer plus tard les nouvelles versions : `git pull` dans le dossier `
 Le dossier `data/` (vos articles chargés) reste sur votre ordinateur : il est exclu de Git
 par le fichier `.gitignore` à la racine du dépôt.
 
-L'appli s'ouvre dans le navigateur avec cinq onglets : **Importer un fichier**,
-**Coller un long texte**, **Saisir un article**, **Parcourir** (filtres, recherche ; choisir un article puis « Supprimer cet article » pour l'effacer) et **Exporter**.
+L'appli s'ouvre dans le navigateur avec six onglets : **Importer un fichier**,
+**Coller un long texte**, **Saisir un article**, **Ajouter les images**, **Parcourir** (filtres, recherche ; choisir un article puis « Supprimer cet article » pour l'effacer) et **Exporter**.
 
 ## Coller un long texte
 
@@ -36,6 +36,17 @@ puis cliquer sur **Découper**.
 - Une figure déjà présente n'est pas dupliquée et garde son image.
 - Un aperçu modifiable s'affiche avant l'enregistrement. Si un ancien article contenait tout le
   texte en un seul bloc, l'appli propose de le supprimer.
+
+## Figures : légendes d'abord, images ensuite
+
+Quand le texte collé (onglet « Coller un long texte ») ou saisi (onglet « Saisir un article »,
+type paragraphe) contient des légendes « Fig. 1.1 … », les articles figure sont créés
+automatiquement avec leur nom et leur légende, sans image.
+
+Ensuite, l'onglet **Ajouter les images** liste les figures qui n'ont pas encore d'image : pour
+chacune, choisir le fichier puis cliquer sur « Attacher l'image ». L'image est enregistrée dans
+`data/images/` sous le nom de l'id de la figure (ex. `ch1-fig-1-1.png`) et rattachée à l'article
+existant. Les figures qui ont déjà une image peuvent aussi la changer.
 
 ## Format d'un article
 
