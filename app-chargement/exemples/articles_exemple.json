@@ -1,0 +1,19 @@
+[
+  {
+    "type": "paragraphe",
+    "chapitre": "1",
+    "section": "1-1",
+    "page": 2,
+    "texte": "L'immunité innée constitue la première ligne de défense de l'organisme. Elle repose sur des barrières épithéliales, des protéines solubles et des cellules capables de reconnaître des motifs moléculaires conservés chez les pathogènes (voir Figure 1.3).",
+    "figures_citees": ["Figure 1.3"]
+  },
+  {
+    "type": "figure",
+    "chapitre": "1",
+    "section": "1-1",
+    "page": 3,
+    "figure": "Figure 1.3",
+    "texte": "Les barrières épithéliales. Les surfaces épithéliales empêchent l'entrée des micro-organismes grâce aux jonctions serrées, au mucus et aux peptides antimicrobiens.",
+    "image": "images/figure_1_3.png"
+  }
+]
