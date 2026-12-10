@@ -22,7 +22,7 @@ Le dossier `data/` (vos articles chargés) reste sur votre ordinateur : il est e
 par le fichier `.gitignore` à la racine du dépôt.
 
 L'appli s'ouvre dans le navigateur avec quatre onglets : **Importer un fichier**,
-**Saisir un article**, **Parcourir** (filtres, recherche, suppression) et **Exporter**.
+**Saisir un article**, **Parcourir** (filtres, recherche ; choisir un article puis « Supprimer cet article » pour l'effacer) et **Exporter**.
 
 ## Format d'un article
 

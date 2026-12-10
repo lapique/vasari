@@ -111,17 +111,41 @@ with t_liste:
             vue = vue[vue["texte"].str.contains(recherche, case=False, na=False)]
         st.write(f"{len(vue)} articles")
         st.dataframe(vue, width="stretch", hide_index=True)
-        choix = st.selectbox("Voir un article", vue["id"].tolist())
+
+        st.subheader("Voir ou supprimer un article")
+        resumes = {r["id"]: f"{r['id']} : {(r.get('figure') or r.get('texte') or '')[:70]}"
+                   for r in vue.to_dict("records")}
+        choix = st.selectbox("Choisir un article", list(resumes), format_func=resumes.get)
         if choix:
             a = next(x for x in articles if x["id"] == choix)
             st.json(a)
             if a.get("image") and (depot.dossier / a["image"]).exists():
                 st.image(str(depot.dossier / a["image"]), caption=a.get("figure"))
-        a_suppr = st.multiselect("Articles à supprimer", vue["id"].tolist())
-        if st.button("Supprimer", disabled=not a_suppr):
-            n = depot.supprimer(a_suppr)
-            st.session_state["message"] = f"{n} articles supprimés."
-            st.rerun()
+            if st.session_state.get("a_confirmer") != choix:
+                if st.button("🗑️ Supprimer cet article", key="suppr"):
+                    st.session_state["a_confirmer"] = choix
+                    st.rerun()
+            else:
+                st.warning(f"Supprimer définitivement l'article **{choix}** ?")
+                oui, non = st.columns(2)
+                if oui.button("Oui, supprimer", type="primary", key="suppr_oui"):
+                    depot.supprimer([choix])
+                    st.session_state.pop("a_confirmer", None)
+                    st.session_state["message"] = f"Article {choix} supprimé."
+                    st.rerun()
+                if non.button("Annuler", key="suppr_non"):
+                    st.session_state.pop("a_confirmer", None)
+                    st.rerun()
+
+        with st.expander("Supprimer plusieurs articles d'un coup"):
+            a_suppr = st.multiselect("Cocher les articles à supprimer", list(resumes),
+                                     format_func=resumes.get)
+            confirme = st.checkbox("Je confirme la suppression", disabled=not a_suppr)
+            if st.button(f"Supprimer les {len(a_suppr)} articles cochés",
+                         disabled=not (a_suppr and confirme), key="suppr_plusieurs"):
+                n = depot.supprimer(a_suppr)
+                st.session_state["message"] = f"{n} articles supprimés."
+                st.rerun()
 
 # --- Export ---------------------------------------------------------------------
 with t_export:
