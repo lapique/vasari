@@ -113,11 +113,18 @@ with t_liste:
         st.dataframe(vue, width="stretch", hide_index=True)
 
         st.subheader("Voir ou supprimer un article")
-        resumes = {r["id"]: f"{r['id']} : {(r.get('figure') or r.get('texte') or '')[:70]}"
-                   for r in vue.to_dict("records")}
+        # Résumés construits à partir des articles d'origine, pas des lignes pandas :
+        # pandas remplace les champs vides par NaN (un nombre), ce qui faisait planter.
+        par_id = {x["id"]: x for x in articles}
+
+        def resume(x: dict) -> str:
+            libelle = x.get("figure") or x.get("texte") or ""
+            return f"{x['id']} : {str(libelle)[:70]}"
+
+        resumes = {i: resume(par_id[i]) for i in vue["id"] if i in par_id}
         choix = st.selectbox("Choisir un article", list(resumes), format_func=resumes.get)
         if choix:
-            a = next(x for x in articles if x["id"] == choix)
+            a = par_id[choix]
             st.json(a)
             if a.get("image") and (depot.dossier / a["image"]).exists():
                 st.image(str(depot.dossier / a["image"]), caption=a.get("figure"))
