@@ -244,6 +244,43 @@ with t_images:
                     depot.attacher_image(f["id"], img.name, img.getvalue())
                     st.session_state["message"] = f"Image attachée à {f.get('figure')}."
                     st.rerun()
+    # Figures citées dans un paragraphe (« Fig. 1.25 ») mais qui n'ont pas d'article figure :
+    # leur légende n'a pas été reconnue au collage. On peut les créer ici.
+    noms_existants = {Depot.nouvel_id({"type": "figure", "chapitre": x.get("chapitre"), "figure": x.get("figure")})
+                      for x in figures}
+    manquantes: dict[str, dict] = {}
+    for x in articles:
+        if x["type"] != "paragraphe":
+            continue
+        for nom in x.get("figures_citees") or []:
+            fid = Depot.nouvel_id({"type": "figure", "chapitre": x.get("chapitre"), "figure": nom})
+            if fid not in noms_existants and fid not in manquantes:
+                manquantes[fid] = {"figure": nom, "chapitre": x.get("chapitre"), "section": x.get("section"),
+                                   "page": x.get("page"), "page_fin": x.get("page_fin"), "cite_dans": x["id"]}
+    if manquantes:
+        st.subheader(f"Figures citées dans le texte mais pas encore créées ({len(manquantes)})")
+        st.write("Leur légende n'a pas été reconnue au collage. Collez la légende, ajoutez l'image si vous "
+                 "l'avez, puis cliquez sur « Créer la figure ».")
+        for fid, m in manquantes.items():
+            with st.container(border=True):
+                st.markdown(f"**{m['figure']}** (chapitre {m['chapitre']}, citée dans `{m['cite_dans']}`)")
+                legende = st.text_area("Légende", key=f"leg_{fid}", height=80)
+                img = st.file_uploader("Image (facultatif)", type=["png", "jpg", "jpeg", "gif", "webp"],
+                                       key=f"img3_{fid}")
+                if st.button("Créer la figure", key=f"creer_{fid}"):
+                    a = normaliser({"type": "figure", "chapitre": m["chapitre"], "section": m["section"],
+                                    "page": m["page"], "page_fin": m["page_fin"], "figure": m["figure"],
+                                    "texte": legende})
+                    err = valider(a)
+                    if err:
+                        st.error(" ; ".join(err))
+                    else:
+                        depot.ajouter([a])
+                        if img is not None:
+                            depot.attacher_image(a["id"], img.name, img.getvalue())
+                        st.session_state["message"] = f"{m['figure']} créée."
+                        st.rerun()
+
     avec_image = [x for x in figures if x not in sans_image]
     if avec_image:
         with st.expander(f"Figures qui ont déjà une image ({len(avec_image)}) : changer l'image"):

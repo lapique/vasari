@@ -18,6 +18,9 @@ MARQUEURS = "￼�"  # caractères laissés à la place d'une image (￼ ou �
 _M = "[" + MARQUEURS + "]"
 _LEGENDE = re.compile(r"^\s*(?:" + _M + r"\s*)?(Fig(?:ure)?s?\.?\s*(\d+\.\d+[a-z]?))\s*[.:—–-]?\s+(.+)$",
                       re.IGNORECASE)
+# Numéro de figure seul sur sa ligne : la légende est sur la ligne suivante.
+_LEGENDE_SEULE = re.compile(r"^\s*(?:" + _M + r"\s*)?Fig(?:ure)?s?\.?\s*(\d+\.\d+[a-z]?)\s*[.:—–-]?\s*$",
+                            re.IGNORECASE)
 _SECTION = re.compile(r"^\s*(\d+-\d+)\s*$")
 _CITATION = re.compile(r"Fig(?:ure)?s?\.?\s*(\d+\.\d+[a-z]?(?:\s*(?:,|and|et|&|to|à|[-–—])\s*\d+\.\d+[a-z]?)*)",
                        re.IGNORECASE)
@@ -48,6 +51,7 @@ def decouper_articles(texte: str) -> list[dict]:
     courant: list[str] = []
     section: dict = {}
     attendre_titre = False
+    legende_en_attente: str | None = None  # « Fig. 1.25 » seul : la légende suit
 
     def fermer():
         if courant:
@@ -58,14 +62,30 @@ def decouper_articles(texte: str) -> list[dict]:
 
     # splitlines() reconnaît aussi les sauts de ligne « exotiques » des ebooks
     # (U+2028, U+2029, \x0b, \x0c, \x85…), pas seulement \n.
+    def ajouter_figure(numero: str, legende: str):
+        nom = nom_figure(numero)
+        if not any(e["type"] == "figure" and e["figure"] == nom for e in elements):
+            elements.append({"type": "figure", "figure": nom, "texte": legende.strip(), **section})
+
     for ligne in texte.splitlines():
+        if legende_en_attente is not None:
+            propre = re.sub(_M, "", ligne).strip()
+            if not propre:
+                continue
+            ajouter_figure(legende_en_attente, propre)
+            legende_en_attente = None
+            continue
+        seule = _LEGENDE_SEULE.match(ligne)
+        if seule:
+            fermer()
+            attendre_titre = False
+            legende_en_attente = seule.group(1)
+            continue
         m = _LEGENDE.match(ligne)
         if m:
             fermer()
             attendre_titre = False
-            nom = nom_figure(m.group(2))
-            if not any(e["type"] == "figure" and e["figure"] == nom for e in elements):
-                elements.append({"type": "figure", "figure": nom, "texte": m.group(3).strip(), **section})
+            ajouter_figure(m.group(2), m.group(3))
             continue
         ligne = re.sub(_M, "", ligne).strip()
         s = _SECTION.match(ligne)
