@@ -1,0 +1,60 @@
+# Questions sur le manuel (premier essai de RAG, chapitre 16)
+
+Cette page Streamlit permet de poser une question **en français** sur un chapitre du manuel.
+Claude répond en français en citant les sections (ex. [section 16-7]) et les figures (ex. [Fig. 16.10]),
+et la page affiche les images des figures citées.
+
+## Comment ça marche
+
+1. **Découpage** (`recherche.py`) : le texte est coupé en morceaux d'un ou deux paragraphes
+   (environ 300 mots), chacun rattaché à sa section (« 16-7 Conjugate vaccines… »).
+   Chaque légende de figure devient un morceau à part, relié à son image `fig16-X.png`.
+2. **Recherche** : le livre est en anglais. Claude traduit d'abord la question en mots-clés anglais,
+   puis un moteur de recherche par mots-clés (BM25) retrouve les 8 morceaux les plus proches.
+   Les légendes des figures citées dans ces morceaux sont ajoutées.
+3. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
+
+Rien n'est téléchargé à part les deux bibliothèques Python : l'index se construit en une seconde au lancement.
+
+## Les données (ne sont pas dans le dépôt)
+
+Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
+Mettez les fichiers du chapitre dans un dossier, par exemple `~/vasari-donnees/chapitre16/` :
+
+```
+rag-ch16.txt
+rag-legendes-ch16.txt
+fig16-1.png … fig16-36.png
+```
+
+Un autre emplacement marche aussi : il suffit de l'indiquer dans la barre de gauche de la page.
+
+## Clé API
+
+L'appel à Claude passe par l'API d'Anthropic, qui est **séparée de l'abonnement claude.ai** et se paie
+à l'usage (quelques centimes par question).
+
+- Créez un compte sur <https://platform.claude.com>, ajoutez un peu de crédit (Billing),
+  puis créez une clé dans **API Keys**. Elle commence par `sk-ant-`.
+- Dans le terminal, avant de lancer l'appli : `export ANTHROPIC_API_KEY=sk-ant-...`
+  (ou collez la clé dans le champ « Clé API » de la page).
+- Alternative sans clé : installer l'outil `ant` puis `ant auth login` (connexion par le navigateur).
+
+Ne mettez jamais la clé dans un fichier du dépôt.
+
+## Lancer
+
+```bash
+cd ~/vasari
+git checkout main && git pull
+source app-chargement/.venv/bin/activate   # l'environnement déjà créé pour l'appli de chargement
+pip install -r rag/requirements.txt
+export ANTHROPIC_API_KEY=sk-ant-...
+streamlit run rag/app_rag.py
+```
+
+## Tester la recherche seule (sans clé)
+
+```bash
+python rag/essai_recherche.py ~/vasari-donnees/chapitre16 "conjugate vaccines polysaccharide"
+```
