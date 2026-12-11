@@ -1,0 +1,169 @@
+"""Découpage du chapitre en morceaux et recherche (BM25) — sans dépendance externe.
+
+Fichiers attendus dans le dossier d'un chapitre (ex. chapitre16/) :
+  rag-ch16.txt            le texte, un paragraphe par ligne
+  rag-legendes-ch16.txt   une légende par ligne, commençant par « Fig. 16.X »
+  fig16-1.png …           les images des figures
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Nombre de mots visé par morceau de texte (on regroupe 1 à 2 paragraphes).
+MOTS_PAR_MORCEAU = 300
+
+RE_SECTION = re.compile(r"^(\d+)-(\d+)$")          # ligne « 16-7 »
+RE_LEGENDE = re.compile(r"^Fig\.\s*(\d+)\.(\d+)\s*(.*)$")
+RE_FIG_CITEE = re.compile(r"Figs?\.\s*(\d+)\.(\d+)")
+
+
+@dataclass
+class Morceau:
+    id: str                 # ex. « 16-7#2 » ou « Fig. 16.7 »
+    type: str               # « texte » ou « figure »
+    chapitre: str
+    section: str            # ex. « 16-7 Conjugate vaccines rely on … »
+    texte: str
+    figure: str | None = None        # ex. « Fig. 16.7 » pour une légende
+    image: Path | None = None        # chemin de l'image pour une légende
+    figures_citees: list[str] = field(default_factory=list)
+
+
+def _est_titre(ligne: str) -> bool:
+    """Une ligne courte sans phrase complète = un titre (ex. « Summary. »)."""
+    mots = ligne.split()
+    return len(mots) <= 14 and ligne.count(". ") == 0
+
+
+def _figures_citees(texte: str) -> list[str]:
+    vues = []
+    for chap, num in RE_FIG_CITEE.findall(texte):
+        nom = f"Fig. {chap}.{num}"
+        if nom not in vues:
+            vues.append(nom)
+    return vues
+
+
+def charger_chapitre(dossier: str | Path) -> list[Morceau]:
+    dossier = Path(dossier).expanduser()
+    fichiers_texte = sorted(dossier.glob("rag-ch*.txt"))
+    if not fichiers_texte:
+        raise FileNotFoundError(f"Aucun fichier rag-chXX.txt dans {dossier}")
+    fichier_texte = fichiers_texte[0]
+    chapitre = re.search(r"rag-ch(\d+)", fichier_texte.name).group(1)
+
+    morceaux: list[Morceau] = []
+
+    # --- Texte : on parcourt ligne par ligne en suivant la section courante.
+    section = f"{chapitre} (introduction)"
+    attente_titre = False
+    tampon: list[str] = []
+    compteur: Counter[str] = Counter()
+
+    def vider():
+        if not tampon:
+            return
+        texte = "\n\n".join(tampon)
+        cle = section.split(" ")[0]
+        compteur[cle] += 1
+        morceaux.append(Morceau(
+            id=f"{cle}#{compteur[cle]}", type="texte", chapitre=chapitre,
+            section=section, texte=texte, figures_citees=_figures_citees(texte),
+        ))
+        tampon.clear()
+
+    lignes = fichier_texte.read_text(encoding="utf-8").splitlines()
+    for brute in lignes:
+        ligne = brute.strip()
+        if not ligne:
+            continue
+        m = RE_SECTION.match(ligne)
+        if m:
+            vider()
+            section = ligne
+            attente_titre = True
+            continue
+        if attente_titre:
+            section = f"{section} {ligne}"
+            attente_titre = False
+            continue
+        if _est_titre(ligne):
+            vider()
+            section = f"{chapitre} – {ligne.rstrip('.')}"
+            continue
+        # Paragraphe : on l'ajoute, et on coupe si le morceau devient trop long.
+        if tampon and sum(len(p.split()) for p in tampon) + len(ligne.split()) > MOTS_PAR_MORCEAU:
+            vider()
+        tampon.append(ligne)
+    vider()
+
+    # --- Légendes : un morceau par figure, relié à son image.
+    fichier_leg = dossier / f"rag-legendes-ch{chapitre}.txt"
+    if fichier_leg.exists():
+        for brute in fichier_leg.read_text(encoding="utf-8").splitlines():
+            m = RE_LEGENDE.match(brute.strip())
+            if not m:
+                continue
+            chap, num, texte = m.groups()
+            nom = f"Fig. {chap}.{num}"
+            image = dossier / f"fig{chap}-{num}.png"
+            morceaux.append(Morceau(
+                id=nom, type="figure", chapitre=chapitre, section=nom,
+                texte=f"{nom} {texte}", figure=nom,
+                image=image if image.exists() else None,
+            ))
+    return morceaux
+
+
+# ---------------------------------------------------------------- recherche
+
+MOTS_VIDES = set("""a an and are as at be been but by can could do does for from has have
+how in into is it its may more most of on or other such than that the their them these they
+this those to was we were what when which while who will with within without also both each
+not only can some many much very there then thus here our one two""".split())
+
+
+def _racine(mot: str) -> str:
+    """Racinisation très simple (anglais) : enlève quelques terminaisons."""
+    for fin in ("ations", "ation", "ings", "ing", "ies", "es", "s"):
+        if len(mot) > len(fin) + 3 and mot.endswith(fin):
+            return mot[: -len(fin)] + ("y" if fin == "ies" else "")
+    return mot
+
+
+def mots(texte: str) -> list[str]:
+    return [_racine(m) for m in re.findall(r"[a-z0-9]+", texte.lower()) if m not in MOTS_VIDES]
+
+
+class Index:
+    """Index BM25 : retrouve les morceaux qui partagent le plus de mots rares avec la question."""
+
+    def __init__(self, morceaux: list[Morceau], k1: float = 1.5, b: float = 0.75):
+        self.morceaux = morceaux
+        self.k1, self.b = k1, b
+        self.docs = [Counter(mots(m.section + " " + m.texte)) for m in morceaux]
+        self.longueurs = [sum(d.values()) for d in self.docs]
+        self.longueur_moy = sum(self.longueurs) / max(len(self.docs), 1)
+        n = len(self.docs)
+        df = Counter(t for d in self.docs for t in d)
+        self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+
+    def chercher(self, requete: str, k: int = 8) -> list[tuple[Morceau, float]]:
+        termes = mots(requete)
+        scores = []
+        for i, d in enumerate(self.docs):
+            s = 0.0
+            for t in termes:
+                f = d.get(t)
+                if f:
+                    s += self.idf[t] * f * (self.k1 + 1) / (
+                        f + self.k1 * (1 - self.b + self.b * self.longueurs[i] / self.longueur_moy))
+            if s > 0:
+                scores.append((s, i))
+        scores.sort(reverse=True)
+        return [(self.morceaux[i], s) for s, i in scores[:k]]
