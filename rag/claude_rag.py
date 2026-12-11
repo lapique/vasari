@@ -20,7 +20,7 @@ CONSIGNE_REQUETE = (
     "No sentence, no explanation."
 )
 
-CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en français, \
+CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
 uniquement à partir des extraits du manuel Janeway's Immunobiology fournis ci-dessous \
 (le manuel est en anglais).
 
@@ -28,8 +28,7 @@ Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
 [section 16-7] pour un paragraphe, [Fig. 16.7] pour une figure.
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
-- Garde les termes techniques anglais entre parenthèses quand c'est utile (ex. « vaccins conjugués (conjugate vaccines) »).
-- Réponse claire et structurée, sans introduction inutile."""
+{termes}- Réponse claire et structurée, sans introduction inutile."""
 
 
 def client(cle_api: str | None = None) -> anthropic.Anthropic:
@@ -82,8 +81,23 @@ def rechercher(index: Index, requete: str, k: int = 8) -> list[Morceau]:
     return trouves
 
 
-def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau]) -> Iterator[str]:
-    """Renvoie la réponse morceau par morceau (affichage progressif)."""
+LANGUES = {"Français": "français", "English": "anglais"}
+
+
+def consigne_reponse(langue: str = "Français") -> str:
+    if langue == "English":
+        return CONSIGNE_REPONSE.format(
+            langue="anglais (write the whole answer in English, whatever the language of the question)",
+            termes="")
+    return CONSIGNE_REPONSE.format(
+        langue="français",
+        termes="- Garde les termes techniques anglais entre parenthèses quand c'est utile "
+               "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
+
+
+def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
+             langue: str = "Français") -> Iterator[str]:
+    """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais."""
     message = f"<extraits>\n{contexte(trouves)}\n</extraits>\n\nQuestion : {question}"
     with cl.beta.messages.stream(
         model=MODELE,
@@ -91,13 +105,14 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau]) -> 
         betas=BETAS,
         fallbacks="default",
         output_config={"effort": "medium"},
-        system=CONSIGNE_REPONSE,
+        system=consigne_reponse(langue),
         messages=[{"role": "user", "content": message}],
     ) as flux:
         yield from flux.text_stream
         final = flux.get_final_message()
     if final.stop_reason == "refusal":
-        yield "\n\n_(Claude a refusé de répondre à cette question.)_"
+        yield ("\n\n_(Claude declined to answer this question.)_" if langue == "English"
+               else "\n\n_(Claude a refusé de répondre à cette question.)_")
 
 
 def figures_citees(reponse: str) -> list[str]:
