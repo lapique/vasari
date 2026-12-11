@@ -33,6 +33,7 @@ with st.sidebar:
                             help="Le dossier qui contient rag-ch16.txt, rag-legendes-ch16.txt et les images.")
     cle = st.text_input("Clé API Anthropic (facultatif)", type="password",
                         help="Inutile si la variable ANTHROPIC_API_KEY est déjà définie.")
+    langue = st.radio("Langue de la réponse", ["Français", "English"], horizontal=True)
     k = st.slider("Nombre d'extraits envoyés à Claude", 3, 15, 8)
 
 try:
@@ -57,7 +58,7 @@ if st.button("Demander", type="primary") and question.strip():
         st.caption(f"Recherche effectuée avec : *{requete}*")
 
         st.subheader("Réponse")
-        reponse = st.write_stream(repondre(cl, question, trouves))
+        reponse = st.write_stream(repondre(cl, question, trouves, langue))
     except anthropic.AuthenticationError:
         st.error("Clé API refusée. Vérifiez ANTHROPIC_API_KEY ou la clé saisie à gauche.")
         st.stop()

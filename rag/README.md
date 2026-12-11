@@ -1,7 +1,7 @@
 # Questions sur le manuel (premier essai de RAG, chapitre 16)
 
 Cette page Streamlit permet de poser une question **en français** sur un chapitre du manuel.
-Claude répond en français en citant les sections (ex. [section 16-7]) et les figures (ex. [Fig. 16.10]),
+Claude répond en français (ou en anglais, au choix dans la barre de gauche) en citant les sections (ex. [section 16-7]) et les figures (ex. [Fig. 16.10]),
 et la page affiche les images des figures citées.
 
 ## Comment ça marche
