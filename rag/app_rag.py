@@ -5,12 +5,14 @@ Lancement :  streamlit run rag/app_rag.py
 
 from __future__ import annotations
 
+import base64
 import os
 import sys
 from pathlib import Path
 
 import anthropic
 import streamlit as st
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import client, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
@@ -34,6 +36,8 @@ with st.sidebar:
     cle = st.text_input("Clé API Anthropic (facultatif)", type="password",
                         help="Inutile si la variable ANTHROPIC_API_KEY est déjà définie.")
     langue = st.radio("Langue de la réponse", ["Français", "English"], horizontal=True)
+    taille = st.slider("Taille des figures (%)", 30, 100, 60, step=10,
+                       help="Une image affichée plus petite que sa taille réelle reste nette.")
     k = st.slider("Nombre d'extraits envoyés à Claude", 3, 15, 8)
 
 try:
@@ -48,6 +52,16 @@ st.caption(f"Index : {nb_txt} morceaux de texte et {nb_fig} légendes de figures
 
 question = st.text_input("Votre question (en français ou en anglais)",
                          placeholder="Ex. : Comment fonctionnent les vaccins conjugués ?")
+
+def afficher_image(chemin: Path, largeur: int) -> None:
+    """Envoie l'image d'origine au navigateur, qui la réduit lui-même : elle reste nette,
+    y compris sur un écran haute résolution (st.image la recompresserait à la taille demandée)."""
+    donnees = base64.b64encode(Path(chemin).read_bytes()).decode()
+    st.markdown(f'<img src="data:image/png;base64,{donnees}" '
+                f'style="width:{largeur}px;max-width:100%;height:auto">', unsafe_allow_html=True)
+
+
+resultat = st.session_state.get("resultat")
 
 if st.button("Demander", type="primary") and question.strip():
     cl = client(cle or None)
@@ -71,15 +85,29 @@ if st.button("Demander", type="primary") and question.strip():
     except TypeError:
         st.error("Aucune clé API trouvée. Saisissez-la à gauche ou définissez ANTHROPIC_API_KEY.")
         st.stop()
+    # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
+    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse}
+    st.session_state["resultat"] = resultat
+elif resultat:
+    st.caption(f"Recherche effectuée avec : *{resultat['requete']}*")
+    st.subheader("Réponse")
+    st.markdown(resultat["reponse"])
 
-    # Images des figures citées dans la réponse
+if resultat:
+    trouves, reponse = resultat["trouves"], resultat["reponse"]
+
+    # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
     par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
     citees = [par_nom[f] for f in figures_citees(reponse) if f in par_nom]
     if citees:
         st.subheader("Figures citées")
         for m in citees:
             if m.image:
-                st.image(str(m.image), caption=m.texte)
+                largeur_reelle = Image.open(m.image).width
+                afficher_image(m.image, max(150, largeur_reelle * taille // 100))
+                st.caption(m.texte)
+                with st.expander(f"Voir {m.figure} en taille réelle"):
+                    st.image(str(m.image), width=largeur_reelle, output_format="PNG")
             else:
                 st.markdown(f"**{m.figure}** (image introuvable) : {m.texte}")
 
