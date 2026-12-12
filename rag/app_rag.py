@@ -1,4 +1,4 @@
-"""Page Streamlit : poser une question sur le manuel (interface en anglais ou en français).
+"""Page Streamlit : poser une question sur le livre (interface en anglais ou en français).
 
 Lancement :  streamlit run rag/app_rag.py
 """
@@ -15,14 +15,17 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
+from claude_rag import TITRE_DEFAUT, client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
 from recherche import Index, charger_chapitres, dossiers_chapitres, numero_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
 
 TEXTES = {
     "Français": {
-        "titre": "🧬 Poser une question sur le manuel",
+        "titre": "🧬 Poser une question sur « {titre} »",
+        "livre": "Titre du livre",
+        "livre_aide": "Utilisé dans le titre de la page et dans les réponses de Claude. "
+                      "Pour le garder, lancez avec RAG_TITRE=\"…\".",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
         "dossier": "Dossier des données",
@@ -59,7 +62,10 @@ TEXTES = {
         "aucune": "aucune",
     },
     "English": {
-        "titre": "🧬 Ask a question about the textbook",
+        "titre": "🧬 Ask a question about *{titre}*",
+        "livre": "Book title",
+        "livre_aide": "Used in the page title and in Claude's answers. "
+                      "To keep it, start the app with RAG_TITRE=\"…\".",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
         "dossier": "Data folder",
@@ -106,7 +112,10 @@ with st.sidebar:
                       index=list(TEXTES).index(LANGUE_DEFAUT) if LANGUE_DEFAUT in TEXTES else 1)
 T = TEXTES[langue]
 
-st.title(T["titre"])
+with st.sidebar:
+    titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
+
+st.title(T["titre"].format(titre=titre))
 
 
 @st.cache_resource(show_spinner=False)
@@ -162,7 +171,7 @@ if st.button(T["demander"], type="primary") and question.strip():
         st.caption(T["requete"].format(q=requete))
 
         st.subheader(T["reponse"])
-        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images))
+        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre))
     except anthropic.AuthenticationError:
         st.error(T["err_cle"])
         st.stop()

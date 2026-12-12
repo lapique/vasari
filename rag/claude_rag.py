@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from typing import Iterator
 
@@ -11,6 +12,8 @@ import anthropic
 from recherche import Index, Morceau
 
 MODELE = "claude-opus-5-5"
+# Titre du livre cité dans les réponses (réglable dans la page ou avec la variable RAG_TITRE).
+TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology")
 # Si Claude refuse une demande (filtres de sécurité), l'API réessaie toute seule avec un autre modèle.
 BETAS = ["server-side-fallback-2026-07-01"]
 
@@ -22,8 +25,9 @@ CONSIGNE_REQUETE = (
 )
 
 CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
-uniquement à partir des extraits du manuel Janeway's Immunobiology fournis ci-dessous \
-(le manuel est en anglais).
+uniquement à partir des extraits du livre « {titre} » fournis ci-dessous \
+(le livre est en anglais). Quand tu parles du livre, nomme-le par son titre, « {titre} », \
+et jamais « le manuel ».
 
 Les images de certaines figures sont jointes : lis-les (schémas, tableaux, graphiques) \
 et sers-t'en pour répondre, en plus de leur légende.
@@ -89,12 +93,14 @@ def rechercher(index: Index, requete: str, k: int = 8) -> list[Morceau]:
 LANGUES = {"Français": "français", "English": "anglais"}
 
 
-def consigne_reponse(langue: str = "Français") -> str:
+def consigne_reponse(langue: str = "Français", titre: str = TITRE_DEFAUT) -> str:
     if langue == "English":
         return CONSIGNE_REPONSE.format(
+            titre=titre,
             langue="anglais (write the whole answer in English, whatever the language of the question)",
             termes="")
     return CONSIGNE_REPONSE.format(
+        titre=titre,
         langue="français",
         termes="- Garde les termes techniques anglais entre parenthèses quand c'est utile "
                "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
@@ -106,7 +112,8 @@ def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
 
 
 def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
-             langue: str = "Français", nb_images: int = 4) -> Iterator[str]:
+             langue: str = "Français", nb_images: int = 4,
+             titre: str = TITRE_DEFAUT) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais."""
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
@@ -123,7 +130,7 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         betas=BETAS,
         fallbacks="default",
         output_config={"effort": "medium"},
-        system=consigne_reponse(langue),
+        system=consigne_reponse(langue, titre),
         messages=[{"role": "user", "content": contenu}],
     ) as flux:
         yield from flux.text_stream
