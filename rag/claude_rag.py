@@ -26,7 +26,8 @@ uniquement à partir des extraits du manuel Janeway's Immunobiology fournis ci-d
 
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 16-7] pour un paragraphe, [Fig. 16.7] pour une figure.
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, en reprenant exactement \
+le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
 {termes}- Réponse claire et structurée, sans introduction inutile."""
 
