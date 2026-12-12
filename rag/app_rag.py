@@ -109,6 +109,13 @@ TEXTES = {
 LANGUE_DEFAUT = os.environ.get("RAG_LANGUE", "English")
 
 st.set_page_config(page_title="Immunobiology Q&A", page_icon="🧬", layout="wide")
+# Étiquettes des chapitres de même largeur, pour que les « x » soient alignés (« Chapter 9 » / « Chapter 11 »).
+st.markdown("""<style>
+section[data-testid="stSidebar"] [data-tag],
+section[data-testid="stSidebar"] [data-baseweb="tag"] {
+    display: inline-flex; justify-content: space-between; min-width: 7.5rem;
+}
+</style>""", unsafe_allow_html=True)
 
 with st.sidebar:
     # Un seul choix : la langue de l'interface ET de la réponse de Claude.
