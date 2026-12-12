@@ -121,7 +121,7 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
 
 
 def dossiers_chapitres(racine: str | Path) -> list[Path]:
-    """Les dossiers de chapitre trouvés dans racine (ex. ~/vasari-donnees/chapitre15, chapitre16…).
+    """Les dossiers de chapitre trouvés dans racine (ex. ~/immuno-data/chapitre15, chapitre16…).
 
     Si racine est elle-même un dossier de chapitre (elle contient rag-chXX.txt), on la renvoie seule.
     """
