@@ -22,9 +22,9 @@ DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
 
 TEXTES = {
     "Français": {
-        "titre": "🧬 Poser une question sur « {titre} »",
+        "titre": "🧬 Immunobiology RAG",
         "livre": "Titre du livre",
-        "livre_aide": "Utilisé dans le titre de la page et dans les réponses de Claude. "
+        "livre_aide": "Utilisé dans les réponses de Claude. "
                       "Pour le garder, lancez avec RAG_TITRE=\"…\".",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
@@ -62,9 +62,9 @@ TEXTES = {
         "aucune": "aucune",
     },
     "English": {
-        "titre": "🧬 Ask a question about *{titre}*",
+        "titre": "🧬 Immunobiology RAG",
         "livre": "Book title",
-        "livre_aide": "Used in the page title and in Claude's answers. "
+        "livre_aide": "Used in Claude's answers. "
                       "To keep it, start the app with RAG_TITRE=\"…\".",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
@@ -115,7 +115,7 @@ T = TEXTES[langue]
 with st.sidebar:
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
 
-st.title(T["titre"].format(titre=titre))
+st.title(T["titre"])
 
 
 @st.cache_resource(show_spinner=False)
