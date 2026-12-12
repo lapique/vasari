@@ -1,4 +1,4 @@
-# Questions sur le manuel (premier essai de RAG, chapitre 16)
+# Questions sur le manuel (RAG)
 
 Cette page Streamlit permet de poser une question **en français** sur un chapitre du manuel.
 Claude répond en français (ou en anglais, au choix dans la barre de gauche) en citant les sections (ex. [section 16-7]) et les figures (ex. [Fig. 16.10]),
@@ -12,22 +12,28 @@ et la page affiche les images des figures citées.
 2. **Recherche** : le livre est en anglais. Claude traduit d'abord la question en mots-clés anglais,
    puis un moteur de recherche par mots-clés (BM25) retrouve les 8 morceaux les plus proches.
    Les légendes des figures citées dans ces morceaux sont ajoutées.
-3. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
+3. **Images** : les images des figures retrouvées (4 au maximum par défaut, réglable dans la barre
+   de gauche) sont jointes à la question, pour que Claude lise les schémas et tableaux et pas
+   seulement les légendes. Chaque image ajoute environ 0,1 à 0,3 centime par question.
+4. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
 
 Rien n'est téléchargé à part les deux bibliothèques Python : l'index se construit en une seconde au lancement.
 
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
-Mettez les fichiers du chapitre dans un dossier, par exemple `~/vasari-donnees/chapitre16/` :
+Mettez chaque chapitre dans son propre sous-dossier de `~/vasari-donnees/` :
 
 ```
-rag-ch16.txt
-rag-legendes-ch16.txt
-fig16-1.png … fig16-36.png
+~/vasari-donnees/
+  chapitre15/   rag-ch15.txt  rag-legendes-ch15.txt  fig15-1.png … fig15-50.png
+  chapitre16/   rag-ch16.txt  rag-legendes-ch16.txt  fig16-1.png … fig16-36.png
 ```
 
-Un autre emplacement marche aussi : il suffit de l'indiquer dans la barre de gauche de la page.
+La page charge automatiquement tous les sous-dossiers qui contiennent un fichier `rag-chXX.txt`.
+Pour ajouter un chapitre, il suffit de créer son dossier puis de recharger la page.
+Dans la barre de gauche, « Chapitres où chercher » permet de limiter la recherche à certains chapitres.
+Un autre emplacement que `~/vasari-donnees` marche aussi : il suffit de l'indiquer dans la barre de gauche.
 
 ## Clé API
 
@@ -56,5 +62,5 @@ streamlit run rag/app_rag.py
 ## Tester la recherche seule (sans clé)
 
 ```bash
-python rag/essai_recherche.py ~/vasari-donnees/chapitre16 "conjugate vaccines polysaccharide"
+python rag/essai_recherche.py ~/vasari-donnees "conjugate vaccines polysaccharide"
 ```

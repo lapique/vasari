@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 from typing import Iterator
 
@@ -24,9 +25,13 @@ CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu répond
 uniquement à partir des extraits du manuel Janeway's Immunobiology fournis ci-dessous \
 (le manuel est en anglais).
 
+Les images de certaines figures sont jointes : lis-les (schémas, tableaux, graphiques) \
+et sers-t'en pour répondre, en plus de leur légende.
+
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 16-7] pour un paragraphe, [Fig. 16.7] pour une figure.
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, en reprenant exactement \
+le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
 {termes}- Réponse claire et structurée, sans introduction inutile."""
 
@@ -95,10 +100,23 @@ def consigne_reponse(langue: str = "Français") -> str:
                "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
 
 
+def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
+    """Les figures dont on envoie l'image à Claude : au plus nb_images, dans l'ordre de pertinence."""
+    return [m for m in trouves if m.type == "figure" and m.image][:nb_images]
+
+
 def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
-             langue: str = "Français") -> Iterator[str]:
+             langue: str = "Français", nb_images: int = 4) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais."""
-    message = f"<extraits>\n{contexte(trouves)}\n</extraits>\n\nQuestion : {question}"
+    contenu: list[dict] = []
+    # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
+    for m in figures_a_joindre(trouves, nb_images):
+        contenu.append({"type": "text", "text": f"Image de la {m.figure} :"})
+        contenu.append({"type": "image", "source": {
+            "type": "base64", "media_type": "image/png",
+            "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
+    contenu.append({"type": "text", "text":
+                    f"<extraits>\n{contexte(trouves)}\n</extraits>\n\nQuestion : {question}"})
     with cl.beta.messages.stream(
         model=MODELE,
         max_tokens=16000,
@@ -106,7 +124,7 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         fallbacks="default",
         output_config={"effort": "medium"},
         system=consigne_reponse(langue),
-        messages=[{"role": "user", "content": message}],
+        messages=[{"role": "user", "content": contenu}],
     ) as flux:
         yield from flux.text_stream
         final = flux.get_final_message()

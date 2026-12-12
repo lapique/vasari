@@ -120,6 +120,35 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
     return morceaux
 
 
+def dossiers_chapitres(racine: str | Path) -> list[Path]:
+    """Les dossiers de chapitre trouvés dans racine (ex. ~/vasari-donnees/chapitre15, chapitre16…).
+
+    Si racine est elle-même un dossier de chapitre (elle contient rag-chXX.txt), on la renvoie seule.
+    """
+    racine = Path(racine).expanduser()
+    if not racine.is_dir():
+        raise FileNotFoundError(f"Dossier introuvable : {racine}")
+    if any(racine.glob("rag-ch*.txt")):
+        return [racine]
+    trouves = [d for d in racine.iterdir() if d.is_dir() and any(d.glob("rag-ch*.txt"))]
+    if not trouves:
+        raise FileNotFoundError(f"Aucun dossier de chapitre (avec un fichier rag-chXX.txt) dans {racine}")
+    return sorted(trouves, key=numero_chapitre)
+
+
+def numero_chapitre(dossier: str | Path) -> int:
+    """Le numéro du chapitre, lu dans le nom du fichier rag-chXX.txt."""
+    fichier = next(Path(dossier).expanduser().glob("rag-ch*.txt"))
+    return int(re.search(r"rag-ch(\d+)", fichier.name).group(1))
+
+
+def charger_chapitres(dossiers: list[str | Path]) -> list[Morceau]:
+    morceaux: list[Morceau] = []
+    for d in dossiers:
+        morceaux += charger_chapitre(d)
+    return morceaux
+
+
 # ---------------------------------------------------------------- recherche
 
 MOTS_VIDES = set("""a an and are as at be been but by can could do does for from has have

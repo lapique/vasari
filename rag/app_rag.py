@@ -15,40 +15,50 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import client, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
-from recherche import Index, charger_chapitre  # noqa: E402
+from claude_rag import client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
+from recherche import Index, charger_chapitres, dossiers_chapitres, numero_chapitre  # noqa: E402
 
-DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees/chapitre16")
+DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
 
 st.set_page_config(page_title="Questions sur le manuel", page_icon="🧬", layout="wide")
-st.title("🧬 Poser une question sur le chapitre")
+st.title("🧬 Poser une question sur le manuel")
 
 
 @st.cache_resource(show_spinner="Construction de l'index…")
-def index_du(dossier: str) -> Index:
-    return Index(charger_chapitre(dossier))
+def index_des(dossiers: tuple[str, ...]) -> Index:
+    return Index(charger_chapitres(list(dossiers)))
 
 
 with st.sidebar:
     st.header("Réglages")
-    dossier = st.text_input("Dossier du chapitre", DOSSIER_DEFAUT,
-                            help="Le dossier qui contient rag-ch16.txt, rag-legendes-ch16.txt et les images.")
+    dossier = st.text_input("Dossier des données", DOSSIER_DEFAUT,
+                            help="Le dossier qui contient un sous-dossier par chapitre "
+                                 "(chapitre15, chapitre16…), chacun avec rag-chXX.txt, "
+                                 "rag-legendes-chXX.txt et les images.")
+    try:
+        disponibles = {f"Chapitre {numero_chapitre(d)}": str(d) for d in dossiers_chapitres(dossier)}
+    except FileNotFoundError as e:
+        st.error(f"{e}\n\nVérifiez le chemin du dossier.")
+        st.stop()
+    choisis = st.multiselect("Chapitres où chercher", list(disponibles), default=list(disponibles))
     cle = st.text_input("Clé API Anthropic (facultatif)", type="password",
                         help="Inutile si la variable ANTHROPIC_API_KEY est déjà définie.")
     langue = st.radio("Langue de la réponse", ["Français", "English"], horizontal=True)
     taille = st.slider("Taille des figures (%)", 30, 100, 60, step=10,
                        help="Une image affichée plus petite que sa taille réelle reste nette.")
+    nb_images = st.slider("Figures montrées à Claude (images)", 0, 8, 4,
+                          help="Claude lit l'image de ces figures en plus de leur légende. "
+                               "Chaque image coûte environ 0,1 à 0,3 centime de plus par question.")
     k = st.slider("Nombre d'extraits envoyés à Claude", 3, 15, 8)
 
-try:
-    index = index_du(dossier)
-except FileNotFoundError as e:
-    st.error(f"{e}\n\nVérifiez le chemin du dossier dans la barre de gauche.")
+if not choisis:
+    st.warning("Choisissez au moins un chapitre dans la barre de gauche.")
     st.stop()
+index = index_des(tuple(disponibles[c] for c in choisis))
 
 nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
-st.caption(f"Index : {nb_txt} morceaux de texte et {nb_fig} légendes de figures.")
+st.caption(f"Index ({', '.join(choisis)}) : {nb_txt} morceaux de texte et {nb_fig} légendes de figures.")
 
 question = st.text_input("Votre question (en français ou en anglais)",
                          placeholder="Ex. : Comment fonctionnent les vaccins conjugués ?")
@@ -72,7 +82,7 @@ if st.button("Demander", type="primary") and question.strip():
         st.caption(f"Recherche effectuée avec : *{requete}*")
 
         st.subheader("Réponse")
-        reponse = st.write_stream(repondre(cl, question, trouves, langue))
+        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images))
     except anthropic.AuthenticationError:
         st.error("Clé API refusée. Vérifiez ANTHROPIC_API_KEY ou la clé saisie à gauche.")
         st.stop()
@@ -86,7 +96,8 @@ if st.button("Demander", type="primary") and question.strip():
         st.error("Aucune clé API trouvée. Saisissez-la à gauche ou définissez ANTHROPIC_API_KEY.")
         st.stop()
     # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
-    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse}
+    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse,
+                "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
     st.session_state["resultat"] = resultat
 elif resultat:
     st.caption(f"Recherche effectuée avec : *{resultat['requete']}*")
@@ -112,6 +123,8 @@ if resultat:
                 st.markdown(f"**{m.figure}** (image introuvable) : {m.texte}")
 
     with st.expander("Voir les extraits envoyés à Claude"):
+        images = resultat.get("images") or []
+        st.caption("Images jointes : " + (", ".join(images) if images else "aucune"))
         for m in trouves:
             st.markdown(f"**{m.section if m.type == 'texte' else m.figure}**")
             st.write(m.texte)
