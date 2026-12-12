@@ -13,7 +13,7 @@ from recherche import Index, Morceau
 
 MODELE = "claude-opus-5-5"
 # Titre du livre cité dans les réponses (réglable dans la page ou avec la variable RAG_TITRE).
-TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology")
+TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology, 10ᵗʰ edition")
 # Si Claude refuse une demande (filtres de sécurité), l'API réessaie toute seule avec un autre modèle.
 BETAS = ["server-side-fallback-2026-07-01"]
 
@@ -26,7 +26,7 @@ CONSIGNE_REQUETE = (
 
 CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
 uniquement à partir des extraits du livre « {titre} » fournis ci-dessous \
-(le livre est en anglais). Quand tu parles du livre, nomme-le par son titre, « {titre} », \
+(le livre est en anglais). Quand tu parles du livre, nomme-le par son titre, écrit exactement « {titre} » (mêmes caractères), \
 et jamais « le manuel ».
 
 Les images de certaines figures sont jointes : lis-les (schémas, tableaux, graphiques) \

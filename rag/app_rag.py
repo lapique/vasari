@@ -22,9 +22,11 @@ DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
 
 TEXTES = {
     "Français": {
-        "titre": "🧬 Poser une question sur « {titre} »",
+        "titre": "🧬 Questions-réponses en immunobiologie",
+        "sous_titre": "Réponses tirées du texte et des figures du livre",
+        "source": "Source : {titre}",
         "livre": "Titre du livre",
-        "livre_aide": "Utilisé dans le titre de la page et dans les réponses de Claude. "
+        "livre_aide": "Utilisé dans les réponses de Claude. "
                       "Pour le garder, lancez avec RAG_TITRE=\"…\".",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
@@ -62,9 +64,11 @@ TEXTES = {
         "aucune": "aucune",
     },
     "English": {
-        "titre": "🧬 Ask a question about *{titre}*",
+        "titre": "🧬 Immunobiology Q&A",
+        "sous_titre": "Answers drawn from the book's text and figures",
+        "source": "Source: {titre}",
         "livre": "Book title",
-        "livre_aide": "Used in the page title and in Claude's answers. "
+        "livre_aide": "Used in Claude's answers. "
                       "To keep it, start the app with RAG_TITRE=\"…\".",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
@@ -104,7 +108,7 @@ TEXTES = {
 }
 LANGUE_DEFAUT = os.environ.get("RAG_LANGUE", "English")
 
-st.set_page_config(page_title="Vasari RAG", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="Immunobiology Q&A", page_icon="🧬", layout="wide")
 
 with st.sidebar:
     # Un seul choix : la langue de l'interface ET de la réponse de Claude.
@@ -115,7 +119,9 @@ T = TEXTES[langue]
 with st.sidebar:
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
 
-st.title(T["titre"].format(titre=titre))
+st.title(T["titre"])
+st.markdown(f"*{T['sous_titre']}*")
+st.caption(T["source"].format(titre=titre))
 
 
 @st.cache_resource(show_spinner=False)
