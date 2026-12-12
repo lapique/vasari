@@ -15,7 +15,7 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import client, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
+from claude_rag import client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
 from recherche import Index, charger_chapitres, dossiers_chapitres, numero_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
@@ -46,6 +46,9 @@ with st.sidebar:
     langue = st.radio("Langue de la réponse", ["Français", "English"], horizontal=True)
     taille = st.slider("Taille des figures (%)", 30, 100, 60, step=10,
                        help="Une image affichée plus petite que sa taille réelle reste nette.")
+    nb_images = st.slider("Figures montrées à Claude (images)", 0, 8, 4,
+                          help="Claude lit l'image de ces figures en plus de leur légende. "
+                               "Chaque image coûte environ 0,1 à 0,3 centime de plus par question.")
     k = st.slider("Nombre d'extraits envoyés à Claude", 3, 15, 8)
 
 if not choisis:
@@ -79,7 +82,7 @@ if st.button("Demander", type="primary") and question.strip():
         st.caption(f"Recherche effectuée avec : *{requete}*")
 
         st.subheader("Réponse")
-        reponse = st.write_stream(repondre(cl, question, trouves, langue))
+        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images))
     except anthropic.AuthenticationError:
         st.error("Clé API refusée. Vérifiez ANTHROPIC_API_KEY ou la clé saisie à gauche.")
         st.stop()
@@ -93,7 +96,8 @@ if st.button("Demander", type="primary") and question.strip():
         st.error("Aucune clé API trouvée. Saisissez-la à gauche ou définissez ANTHROPIC_API_KEY.")
         st.stop()
     # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
-    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse}
+    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse,
+                "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
     st.session_state["resultat"] = resultat
 elif resultat:
     st.caption(f"Recherche effectuée avec : *{resultat['requete']}*")
@@ -119,6 +123,8 @@ if resultat:
                 st.markdown(f"**{m.figure}** (image introuvable) : {m.texte}")
 
     with st.expander("Voir les extraits envoyés à Claude"):
+        images = resultat.get("images") or []
+        st.caption("Images jointes : " + (", ".join(images) if images else "aucune"))
         for m in trouves:
             st.markdown(f"**{m.section if m.type == 'texte' else m.figure}**")
             st.write(m.texte)

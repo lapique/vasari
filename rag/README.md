@@ -12,7 +12,10 @@ et la page affiche les images des figures citées.
 2. **Recherche** : le livre est en anglais. Claude traduit d'abord la question en mots-clés anglais,
    puis un moteur de recherche par mots-clés (BM25) retrouve les 8 morceaux les plus proches.
    Les légendes des figures citées dans ces morceaux sont ajoutées.
-3. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
+3. **Images** : les images des figures retrouvées (4 au maximum par défaut, réglable dans la barre
+   de gauche) sont jointes à la question, pour que Claude lise les schémas et tableaux et pas
+   seulement les légendes. Chaque image ajoute environ 0,1 à 0,3 centime par question.
+4. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
 
 Rien n'est téléchargé à part les deux bibliothèques Python : l'index se construit en une seconde au lancement.
 
