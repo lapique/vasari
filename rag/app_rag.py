@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import TITRE_DEFAUT, client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
 from recherche import Index, charger_chapitres, dossiers_chapitres, numero_chapitre  # noqa: E402
 
-DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
+DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
 TEXTES = {
     "Français": {

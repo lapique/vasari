@@ -1,6 +1,6 @@
 """Tester la recherche seule, sans clé API (la question doit être en anglais).
 
-  python rag/essai_recherche.py ~/vasari-donnees "conjugate vaccines"
+  python rag/essai_recherche.py ~/immuno-data "conjugate vaccines"
 """
 import sys
 from pathlib import Path

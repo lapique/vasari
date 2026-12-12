@@ -26,10 +26,10 @@ Rien n'est téléchargé à part les deux bibliothèques Python : l'index se con
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
-Mettez chaque chapitre dans son propre sous-dossier de `~/vasari-donnees/` :
+Mettez chaque chapitre dans son propre sous-dossier de `~/immuno-data/` :
 
 ```
-~/vasari-donnees/
+~/immuno-data/
   chapitre15/   rag-ch15.txt  rag-legendes-ch15.txt  fig15-1.png … fig15-50.png
   chapitre16/   rag-ch16.txt  rag-legendes-ch16.txt  fig16-1.png … fig16-36.png
 ```
@@ -37,7 +37,7 @@ Mettez chaque chapitre dans son propre sous-dossier de `~/vasari-donnees/` :
 La page charge automatiquement tous les sous-dossiers qui contiennent un fichier `rag-chXX.txt`.
 Pour ajouter un chapitre, il suffit de créer son dossier puis de recharger la page.
 Dans la barre de gauche, « Chapitres où chercher » permet de limiter la recherche à certains chapitres.
-Un autre emplacement que `~/vasari-donnees` marche aussi : il suffit de l'indiquer dans la barre de gauche.
+Un autre emplacement que `~/immuno-data` marche aussi : il suffit de l'indiquer dans la barre de gauche.
 
 ## Clé API
 
@@ -66,5 +66,5 @@ streamlit run rag/app_rag.py
 ## Tester la recherche seule (sans clé)
 
 ```bash
-python rag/essai_recherche.py ~/vasari-donnees "conjugate vaccines polysaccharide"
+python rag/essai_recherche.py ~/immuno-data "conjugate vaccines polysaccharide"
 ```
