@@ -24,6 +24,7 @@ TEXTES = {
     "Français": {
         "titre": "🧬 Questions-réponses en immunobiologie",
         "sous_titre": "Réponses tirées du texte et des figures du livre",
+        "source": "Source : {titre}",
         "livre": "Titre du livre",
         "livre_aide": "Utilisé dans les réponses de Claude. "
                       "Pour le garder, lancez avec RAG_TITRE=\"…\".",
@@ -65,6 +66,7 @@ TEXTES = {
     "English": {
         "titre": "🧬 Immunobiology Q&A",
         "sous_titre": "Answers drawn from the book's text and figures",
+        "source": "Source: {titre}",
         "livre": "Book title",
         "livre_aide": "Used in Claude's answers. "
                       "To keep it, start the app with RAG_TITRE=\"…\".",
@@ -119,6 +121,7 @@ with st.sidebar:
 
 st.title(T["titre"])
 st.markdown(f"*{T['sous_titre']}*")
+st.caption(T["source"].format(titre=titre))
 
 
 @st.cache_resource(show_spinner=False)
