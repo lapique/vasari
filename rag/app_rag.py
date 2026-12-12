@@ -62,6 +62,7 @@ TEXTES = {
         "extraits": "Voir les extraits envoyés à Claude",
         "images_jointes": "Images jointes : ",
         "aucune": "aucune",
+        "suivi": "Pour aller plus loin",
     },
     "English": {
         "titre": "🧬 Immunobiology Q&A",
@@ -104,6 +105,7 @@ TEXTES = {
         "extraits": "Show the excerpts sent to Claude",
         "images_jointes": "Images attached: ",
         "aucune": "none",
+        "suivi": "Go further",
     },
 }
 LANGUE_DEFAUT = os.environ.get("RAG_LANGUE", "English")
@@ -162,7 +164,13 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 
-question = st.text_input(T["question"], placeholder=T["exemple"])
+question = st.text_input(T["question"], placeholder=T["exemple"], key="question")
+
+
+def poser_suivi(q: str) -> None:
+    """Clic sur une question de suivi : elle remplace la question et part tout de suite."""
+    st.session_state["question"] = q
+    st.session_state["poser"] = True
 
 
 def afficher_image(chemin: Path, largeur: int) -> None:
@@ -175,7 +183,8 @@ def afficher_image(chemin: Path, largeur: int) -> None:
 
 resultat = st.session_state.get("resultat")
 
-if st.button(T["demander"], type="primary") and question.strip():
+demande = st.button(T["demander"], type="primary") or st.session_state.pop("poser", False)
+if demande and question.strip():
     cl = client(cle or None)
     try:
         with st.spinner(T["recherche"]):
@@ -184,7 +193,8 @@ if st.button(T["demander"], type="primary") and question.strip():
         st.caption(T["requete"].format(q=requete))
 
         st.subheader(T["reponse"])
-        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre))
+        suivi: list[str] = []
+        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi))
     except anthropic.AuthenticationError:
         st.error(T["err_cle"])
         st.stop()
@@ -198,7 +208,7 @@ if st.button(T["demander"], type="primary") and question.strip():
         st.error(T["err_sans_cle"])
         st.stop()
     # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
-    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse,
+    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi,
                 "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
     st.session_state["resultat"] = resultat
 elif resultat:
@@ -208,6 +218,12 @@ elif resultat:
 
 if resultat:
     trouves, reponse = resultat["trouves"], resultat["reponse"]
+
+    # Questions de suivi proposées par Claude : un clic les pose directement.
+    if resultat.get("suivi"):
+        st.markdown(f"**{T['suivi']}**")
+        for i, q in enumerate(resultat["suivi"]):
+            st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
 
     # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
     par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}

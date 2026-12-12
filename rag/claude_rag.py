@@ -37,7 +37,15 @@ Règles :
 [section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, en reprenant exactement \
 le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
-{termes}- Réponse claire et structurée, sans introduction inutile."""
+{termes}- Réponse claire et structurée, sans introduction inutile.
+
+Pour aller plus loin : à la toute fin, après ta réponse, écris une ligne contenant \
+uniquement @@SUIVI@@, puis exactement 3 questions de suivi courtes, une par ligne, \
+commençant par « - », dans la même langue que ta réponse. Elles prolongent la question \
+(approfondir un mécanisme, comparer, voir une application) et le livre doit pouvoir y répondre. \
+N'écris rien après ces 3 questions."""
+
+MARQUEUR_SUIVI = "@@SUIVI@@"
 
 
 def client(cle_api: str | None = None) -> anthropic.Anthropic:
@@ -113,8 +121,12 @@ def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
 
 def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
              langue: str = "Français", nb_images: int = 4,
-             titre: str = TITRE_DEFAUT) -> Iterator[str]:
-    """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais."""
+             titre: str = TITRE_DEFAUT, suivi: list[str] | None = None) -> Iterator[str]:
+    """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais.
+
+    Les questions « pour aller plus loin », écrites par Claude après le marqueur @@SUIVI@@
+    dans le même appel (pas de coût en plus), ne sont pas affichées : elles sont mises dans `suivi`.
+    """
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
     for m in figures_a_joindre(trouves, nb_images):
@@ -133,11 +145,39 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         system=consigne_reponse(langue, titre),
         messages=[{"role": "user", "content": contenu}],
     ) as flux:
-        yield from flux.text_stream
+        yield from _sans_suivi(flux.text_stream, suivi if suivi is not None else [])
         final = flux.get_final_message()
     if final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to answer this question.)_" if langue == "English"
                else "\n\n_(Claude a refusé de répondre à cette question.)_")
+
+
+def _sans_suivi(textes: Iterator[str], suivi: list[str]) -> Iterator[str]:
+    """Laisse passer le texte jusqu'au marqueur, puis range les questions de suivi dans `suivi`."""
+    tampon, apres, vu = "", "", False
+    for t in textes:
+        if vu:
+            apres += t
+            continue
+        tampon += t
+        i = tampon.find(MARQUEUR_SUIVI)
+        if i >= 0:
+            vu = True
+            yield tampon[:i].rstrip()
+            apres = tampon[i + len(MARQUEUR_SUIVI):]
+            tampon = ""
+        elif len(tampon) > len(MARQUEUR_SUIVI):
+            # On garde la fin en réserve au cas où le marqueur arrive coupé en deux.
+            garde = len(MARQUEUR_SUIVI)
+            yield tampon[:-garde]
+            tampon = tampon[-garde:]
+    if not vu:
+        yield tampon
+    for ligne in apres.splitlines():
+        q = re.sub(r"^\s*(?:[-•*]|\d+[.)])\s*", "", ligne).strip()
+        if q:
+            suivi.append(q)
+    del suivi[3:]
 
 
 def figures_citees(reponse: str) -> list[str]:
