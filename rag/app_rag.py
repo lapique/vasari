@@ -22,7 +22,8 @@ DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/vasari-donnees")
 
 TEXTES = {
     "Français": {
-        "titre": "🧬 Immunobiology RAG",
+        "titre": "🧬 Questions-réponses en immunobiologie",
+        "sous_titre": "Réponses tirées du texte et des figures du livre",
         "livre": "Titre du livre",
         "livre_aide": "Utilisé dans les réponses de Claude. "
                       "Pour le garder, lancez avec RAG_TITRE=\"…\".",
@@ -62,7 +63,8 @@ TEXTES = {
         "aucune": "aucune",
     },
     "English": {
-        "titre": "🧬 Immunobiology RAG",
+        "titre": "🧬 Immunobiology Q&A",
+        "sous_titre": "Answers drawn from the book's text and figures",
         "livre": "Book title",
         "livre_aide": "Used in Claude's answers. "
                       "To keep it, start the app with RAG_TITRE=\"…\".",
@@ -104,7 +106,7 @@ TEXTES = {
 }
 LANGUE_DEFAUT = os.environ.get("RAG_LANGUE", "English")
 
-st.set_page_config(page_title="Vasari RAG", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="Immunobiology Q&A", page_icon="🧬", layout="wide")
 
 with st.sidebar:
     # Un seul choix : la langue de l'interface ET de la réponse de Claude.
@@ -116,6 +118,7 @@ with st.sidebar:
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
 
 st.title(T["titre"])
+st.markdown(f"*{T['sous_titre']}*")
 
 
 @st.cache_resource(show_spinner=False)
