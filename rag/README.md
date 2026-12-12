@@ -1,6 +1,6 @@
 # Questions sur le manuel (RAG)
 
-Cette page Streamlit permet de poser une question **en français** sur un chapitre du manuel.
+Cette page Streamlit permet de poser une question (en anglais ou en français) sur les chapitres du manuel.
 L'interface et la réponse de Claude sont en anglais par défaut ; le choix « Language / Langue »
 en haut de la barre de gauche passe tout en français (ou lancez avec `RAG_LANGUE=Français`).
 Claude cite les sections (ex. [section 16-7]) et les figures (ex. [Fig. 16.10]),
