@@ -144,6 +144,10 @@ TEXTES = {
         "smr_graphe": "Gènes retenus (SMR + colocalisation) par type cellulaire",
         "smr_genes": "Gènes retenus",
         "smr_gene": "Détail d'un gène",
+        "smr_filtre": "Filtrer (gène ou type cellulaire, ex. IL7 ou CD4_TCM)",
+        "smr_vue": "Affichage",
+        "smr_vue_gene": "Un gène par ligne",
+        "smr_vue_ligne": "Gène × type cellulaire",
         "smr_expliquer": "Expliquer avec le livre",
         "smr_explique": "Question envoyée : la réponse s'affiche dans l'onglet « Question ».",
         "smr_question": "Dans mon analyse génétique (SMR + colocalisation entre les eQTL TenK10K et le GWAS « {trait} »), "
@@ -284,6 +288,10 @@ TEXTES = {
         "smr_graphe": "Genes kept (SMR + colocalisation) per cell type",
         "smr_genes": "Genes kept",
         "smr_gene": "Gene details",
+        "smr_filtre": "Filter (gene or cell type, e.g. IL7 or CD4_TCM)",
+        "smr_vue": "View",
+        "smr_vue_gene": "One gene per row",
+        "smr_vue_ligne": "Gene × cell type",
         "smr_expliquer": "Explain with the book",
         "smr_explique": "Question sent: the answer appears in the “Question” tab.",
         "smr_question": "In my genetic analysis (SMR + colocalisation between TenK10K eQTLs and the “{trait}” GWAS), "
@@ -470,13 +478,6 @@ tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr = st.tabs([T["onglet_question"], T[
                                                        T["onglet_cellules"], T["onglet_smr"]])
 
 
-def poser_question(q: str) -> None:
-    """Pose une question dans l'onglet Question (au prochain affichage de la page)."""
-    st.session_state["question"] = q
-    st.session_state["poser"] = True
-    st.session_state["smr_envoyee"] = True
-
-
 # Onglet Analyses génétiques : résultats de rag/smr.py, sans appel à Claude (sauf bouton « Expliquer »).
 with tab_smr:
     st.caption(T["smr_intro"])
@@ -487,8 +488,6 @@ with tab_smr:
         import altair as alt
         nom_smr = st.selectbox(T["smr_choix"], noms_smr)
         res_smr = resultats_smr.charger(dossier, nom_smr)
-        if st.session_state.pop("smr_envoyee", False):
-            st.success(T["smr_explique"])
         retenus = resultats_smr.meilleurs(res_smr)
         compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
                   .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
@@ -501,8 +500,24 @@ with tab_smr:
             width="stretch")
         genes = resultats_smr.par_gene(res_smr)
         st.markdown(f"**{T['smr_genes']}** ({len(genes)})")
-        st.dataframe(genes, hide_index=True, width="stretch",
-                     column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        c1, c2 = st.columns([2, 3])
+        filtre_smr = c1.text_input(T["smr_filtre"], key="filtre_smr").strip().lower()
+        vue = c2.radio(T["smr_vue"], [T["smr_vue_gene"], T["smr_vue_ligne"]], horizontal=True)
+        if vue == T["smr_vue_gene"]:
+            tableau = genes
+            if filtre_smr:
+                tableau = genes[genes["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                | genes["cell_types"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch",
+                         column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        else:
+            # Une ligne par gène × type cellulaire (comme dans le fichier de log).
+            tableau = retenus[["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4"]]
+            if filtre_smr:
+                tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                  | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch",
+                         column_config={"p_smr": st.column_config.NumberColumn(format="%.1e")})
         if not genes.empty:
             gene = st.selectbox(T["smr_gene"], list(genes["symbol"]))
             lignes = retenus[retenus["symbol"] == gene]
@@ -516,7 +531,33 @@ with tab_smr:
                 sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
                 b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
             st.caption(q)
-            st.button(T["smr_expliquer"], type="primary", on_click=poser_question, args=(q,))
+            # La réponse s'affiche ici même, sous le bouton (et reste affichée ensuite).
+            cle_rep = f"smr_rep_{nom_smr}_{gene}"
+            if st.button(T["smr_expliquer"], type="primary"):
+                cl = client(cle or None)
+                try:
+                    with st.spinner(T["recherche"]):
+                        usage_s: dict = {}
+                        requete_s = requete_anglaise(cl, q, usage_s)
+                        trouves_s = rechercher(index, requete_s, k,
+                                               index_glossaire if avec_glossaire else None,
+                                               vect=vect, vect_glossaire=vect_glossaire, reranker=reranker)
+                    st.subheader(T["reponse"])
+                    texte_s = st.write_stream(repondre(cl, q, trouves_s, langue, nb_images, titre, [], usage_s))
+                    st.session_state[cle_rep] = (texte_s, usage_s)
+                except anthropic.AuthenticationError:
+                    st.error(T["err_cle"])
+                except anthropic.APIConnectionError:
+                    st.error(T["err_connexion"])
+                except anthropic.APIStatusError as e:
+                    st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+                except TypeError:
+                    st.error(T["err_sans_cle"])
+            elif cle_rep in st.session_state:
+                st.subheader(T["reponse"])
+                st.markdown(st.session_state[cle_rep][0])
+            if cle_rep in st.session_state:
+                st.caption(texte_cout(st.session_state[cle_rep][1]))
 
 
 @st.cache_data(show_spinner=False)
