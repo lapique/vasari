@@ -34,6 +34,11 @@ Mettez chaque chapitre dans son propre sous-dossier de `~/immuno-data/` :
   chapitre16/   rag-ch16.txt  rag-legendes-ch16.txt  fig16-1.png … fig16-36.png
 ```
 
+Facultatif : le glossaire, dans `~/immuno-data/glossaire/rag-glossaire.txt`, une entrée par paragraphe
+(terme, définition, puis les chapitres entre parenthèses). Il est consultable dans l'onglet
+« Glossary / Glossaire » (sans appel à Claude), et la case « Chercher aussi dans le glossaire »
+ajoute les 3 entrées les plus proches aux extraits envoyés à Claude, qui les cite [Glossary: terme].
+
 Facultatif : une image de la couverture nommée `couverture.png` (ou `.jpg`) placée directement dans
 `~/immuno-data/` s'affiche à côté de la référence du livre, sous le titre de la page.
 

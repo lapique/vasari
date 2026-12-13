@@ -17,7 +17,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import TITRE_DEFAUT, client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
-from recherche import Index, charger_chapitres, dossiers_chapitres, numero_chapitre  # noqa: E402
+from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
@@ -64,6 +64,12 @@ TEXTES = {
         "images_jointes": "Images jointes : ",
         "aucune": "aucune",
         "suivi": "Pour aller plus loin",
+        "inclure_glossaire": "Chercher aussi dans le glossaire",
+        "onglet_question": "Question",
+        "onglet_glossaire": "Glossaire",
+        "chercher_terme": "Chercher un terme (ou un mot de la définition)",
+        "nb_termes": "{n} entrées affichées sur {total}.",
+        "pas_glossaire": "Aucun glossaire trouvé. Mettez le fichier rag-glossaire.txt dans {d}.",
     },
     "English": {
         "titre": "🧬 Immunobiology Q&A",
@@ -107,6 +113,12 @@ TEXTES = {
         "images_jointes": "Images attached: ",
         "aucune": "none",
         "suivi": "Go further",
+        "inclure_glossaire": "Also search the glossary",
+        "onglet_question": "Question",
+        "onglet_glossaire": "Glossary",
+        "chercher_terme": "Search a term (or a word in the definition)",
+        "nb_termes": "Showing {n} of {total} entries.",
+        "pas_glossaire": "No glossary found. Put the rag-glossaire.txt file in {d}.",
     },
 }
 LANGUE_DEFAUT = os.environ.get("RAG_LANGUE", "English")
@@ -150,6 +162,12 @@ def index_des(dossiers: tuple[str, ...]) -> Index:
     return Index(charger_chapitres(list(dossiers)))
 
 
+@st.cache_resource(show_spinner=False)
+def glossaire_du(dossier: str) -> Index | None:
+    entrees = charger_glossaire(dossier)
+    return Index(entrees) if entrees else None
+
+
 with st.sidebar:
     st.header(T["reglages"])
     dossier = st.text_input(T["dossier"], DOSSIER_DEFAUT, help=T["dossier_aide"])
@@ -160,6 +178,9 @@ with st.sidebar:
         st.stop()
     choisis = st.multiselect(T["chapitres"], list(disponibles), default=list(disponibles),
                              format_func=lambda n: f"{T['chapitre']} {n}")
+    d_glossaire = dossier_glossaire(dossier)
+    index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
+    avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
     cle = st.text_input(T["cle"], type="password", help=T["cle_aide"])
     taille = st.slider(T["taille"], 30, 100, 60, step=10, help=T["taille_aide"])
     nb_images = st.slider(T["nb_images"], 0, 8, 4, help=T["nb_images_aide"])
@@ -176,85 +197,105 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 
-question = st.text_input(T["question"], placeholder=T["exemple"], key="question")
+tab_q, tab_g = st.tabs([T["onglet_question"], T["onglet_glossaire"]])
+
+# Onglet Glossaire : consultation directe, sans appel à Claude (donc sans coût).
+with tab_g:
+    if not index_glossaire:
+        st.info(T["pas_glossaire"].format(d=Path(dossier).expanduser() / "glossaire"))
+    else:
+        entrees = sorted(index_glossaire.morceaux, key=lambda m: m.section.lstrip("-").lower())
+        filtre = st.text_input(T["chercher_terme"], key="filtre_glossaire").strip().lower()
+        if filtre:
+            # D'abord les termes qui contiennent le mot cherché, puis les définitions.
+            entrees = ([m for m in entrees if filtre in m.section.lower()]
+                       + [m for m in entrees if filtre not in m.section.lower() and filtre in m.texte.lower()])
+        st.caption(T["nb_termes"].format(n=min(len(entrees), 100), total=len(index_glossaire.morceaux)))
+        for m in entrees[:100]:
+            definition = m.texte[len(m.section):].strip()
+            st.markdown(f"**{m.section}** {definition}")
+
+with tab_q:
+    question = st.text_input(T["question"], placeholder=T["exemple"], key="question")
 
 
-def poser_suivi(q: str) -> None:
-    """Clic sur une question de suivi : elle remplace la question et part tout de suite."""
-    st.session_state["question"] = q
-    st.session_state["poser"] = True
+    def poser_suivi(q: str) -> None:
+        """Clic sur une question de suivi : elle remplace la question et part tout de suite."""
+        st.session_state["question"] = q
+        st.session_state["poser"] = True
 
 
-def afficher_image(chemin: Path, largeur: int) -> None:
-    """Envoie l'image d'origine au navigateur, qui la réduit lui-même : elle reste nette,
-    y compris sur un écran haute résolution (st.image la recompresserait à la taille demandée)."""
-    donnees = base64.b64encode(Path(chemin).read_bytes()).decode()
-    st.markdown(f'<img src="data:image/png;base64,{donnees}" '
-                f'style="width:{largeur}px;max-width:100%;height:auto">', unsafe_allow_html=True)
+    def afficher_image(chemin: Path, largeur: int) -> None:
+        """Envoie l'image d'origine au navigateur, qui la réduit lui-même : elle reste nette,
+        y compris sur un écran haute résolution (st.image la recompresserait à la taille demandée)."""
+        donnees = base64.b64encode(Path(chemin).read_bytes()).decode()
+        st.markdown(f'<img src="data:image/png;base64,{donnees}" '
+                    f'style="width:{largeur}px;max-width:100%;height:auto">', unsafe_allow_html=True)
 
 
-resultat = st.session_state.get("resultat")
+    resultat = st.session_state.get("resultat")
 
-demande = st.button(T["demander"], type="primary") or st.session_state.pop("poser", False)
-if demande and question.strip():
-    cl = client(cle or None)
-    try:
-        with st.spinner(T["recherche"]):
-            requete = requete_anglaise(cl, question)
-            trouves = rechercher(index, requete, k)
-        st.caption(T["requete"].format(q=requete))
+    demande = st.button(T["demander"], type="primary") or st.session_state.pop("poser", False)
+    if demande and question.strip():
+        cl = client(cle or None)
+        try:
+            with st.spinner(T["recherche"]):
+                requete = requete_anglaise(cl, question)
+                trouves = rechercher(index, requete, k,
+                                      index_glossaire if avec_glossaire else None)
+            st.caption(T["requete"].format(q=requete))
 
+            st.subheader(T["reponse"])
+            suivi: list[str] = []
+            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi))
+        except anthropic.AuthenticationError:
+            st.error(T["err_cle"])
+            st.stop()
+        except anthropic.APIConnectionError:
+            st.error(T["err_connexion"])
+            st.stop()
+        except anthropic.APIStatusError as e:
+            st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+            st.stop()
+        except TypeError:
+            st.error(T["err_sans_cle"])
+            st.stop()
+        # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
+        resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi,
+                    "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
+        st.session_state["resultat"] = resultat
+    elif resultat:
+        st.caption(T["requete"].format(q=resultat["requete"]))
         st.subheader(T["reponse"])
-        suivi: list[str] = []
-        reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi))
-    except anthropic.AuthenticationError:
-        st.error(T["err_cle"])
-        st.stop()
-    except anthropic.APIConnectionError:
-        st.error(T["err_connexion"])
-        st.stop()
-    except anthropic.APIStatusError as e:
-        st.error(T["err_api"].format(code=e.status_code, msg=e.message))
-        st.stop()
-    except TypeError:
-        st.error(T["err_sans_cle"])
-        st.stop()
-    # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
-    resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi,
-                "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
-    st.session_state["resultat"] = resultat
-elif resultat:
-    st.caption(T["requete"].format(q=resultat["requete"]))
-    st.subheader(T["reponse"])
-    st.markdown(resultat["reponse"])
+        st.markdown(resultat["reponse"])
 
-if resultat:
-    trouves, reponse = resultat["trouves"], resultat["reponse"]
+    if resultat:
+        trouves, reponse = resultat["trouves"], resultat["reponse"]
 
-    # Questions de suivi proposées par Claude : un clic les pose directement.
-    if resultat.get("suivi"):
-        st.markdown(f"**{T['suivi']}**")
-        for i, q in enumerate(resultat["suivi"]):
-            st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
+        # Questions de suivi proposées par Claude : un clic les pose directement.
+        if resultat.get("suivi"):
+            st.markdown(f"**{T['suivi']}**")
+            for i, q in enumerate(resultat["suivi"]):
+                st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
 
-    # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
-    par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
-    citees = [par_nom[f] for f in figures_citees(reponse) if f in par_nom]
-    if citees:
-        st.subheader(T["figures"])
-        for m in citees:
-            if m.image:
-                largeur_reelle = Image.open(m.image).width
-                afficher_image(m.image, max(150, largeur_reelle * taille // 100))
-                st.caption(m.texte)
-                with st.expander(T["taille_reelle"].format(fig=m.figure)):
-                    st.image(str(m.image), width=largeur_reelle, output_format="PNG")
-            else:
-                st.markdown(f"**{m.figure}** {T['introuvable']} : {m.texte}")
+        # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
+        par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
+        citees = [par_nom[f] for f in figures_citees(reponse) if f in par_nom]
+        if citees:
+            st.subheader(T["figures"])
+            for m in citees:
+                if m.image:
+                    largeur_reelle = Image.open(m.image).width
+                    afficher_image(m.image, max(150, largeur_reelle * taille // 100))
+                    st.caption(m.texte)
+                    with st.expander(T["taille_reelle"].format(fig=m.figure)):
+                        st.image(str(m.image), width=largeur_reelle, output_format="PNG")
+                else:
+                    st.markdown(f"**{m.figure}** {T['introuvable']} : {m.texte}")
 
-    with st.expander(T["extraits"]):
-        images = resultat.get("images") or []
-        st.caption(T["images_jointes"] + (", ".join(images) if images else T["aucune"]))
-        for m in trouves:
-            st.markdown(f"**{m.section if m.type == 'texte' else m.figure}**")
-            st.write(m.texte)
+        with st.expander(T["extraits"]):
+            images = resultat.get("images") or []
+            st.caption(T["images_jointes"] + (", ".join(images) if images else T["aucune"]))
+            for m in trouves:
+                st.markdown(f"**{m.figure if m.type == 'figure' else m.section if m.type == 'texte' else m.id}**")
+                st.write(m.texte)
