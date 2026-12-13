@@ -449,7 +449,7 @@ with tab_cel:
         seuil = st.slider(T["cel_seuil"], 0.5, 0.99, tenk10k.SEUIL_DEFAUT, 0.01)
         classement = tenk10k.classement_traits(coloc, seuil)
         st.markdown(f"**{T['cel_classement']}**")
-        st.dataframe(classement, hide_index=True, use_container_width=True)
+        st.dataframe(classement, hide_index=True, width="stretch")
         tab = tenk10k.tableau(coloc, seuil)
         if not tab.empty:
             st.markdown(f"**{T['cel_carte']}**")
@@ -460,13 +460,13 @@ with tab_cel:
                 color=alt.Color("n_genes:Q", scale=alt.Scale(scheme="blues"), title="n"),
                 tooltip=["trait", "cell_type", "n_genes"],
             ).properties(height=max(300, 14 * len(ordre)))
-            st.altair_chart(carte, use_container_width=True)
+            st.altair_chart(carte, width="stretch")
         gene = st.text_input(T["cel_gene"]).strip()
         if gene:
             choix = (coloc["gene"].str.lower() == gene.lower()) | (coloc["symbol"].str.lower() == gene.lower())
             st.dataframe(coloc[choix & (coloc["pp_h4"] >= seuil)].sort_values("pp_h4", ascending=False)
                          [["trait", "category", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]],
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
         if st.button(T["cel_relire"]):
             tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
             coloc_de.clear()
