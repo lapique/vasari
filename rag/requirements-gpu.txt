@@ -1,0 +1,4 @@
+# En plus de requirements.txt, pour la recherche par le sens sur une carte NVIDIA (modèle BGE-M3).
+# Environ 3 Go à télécharger une seule fois (PyTorch avec CUDA inclus).
+torch>=2.5
+sentence-transformers>=5.0

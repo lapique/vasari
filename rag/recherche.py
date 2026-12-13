@@ -253,3 +253,23 @@ class Index:
                 scores.append((s, i))
         scores.sort(reverse=True)
         return [(self.morceaux[i], s) for s, i in scores[:k]]
+
+
+def texte_complet_chapitre(dossier: str | Path) -> str:
+    """Tout le chapitre en un seul texte (sections dans l'ordre, puis les légendes des figures),
+    pour l'envoyer en entier à Claude (résumé de chapitre)."""
+    parties: list[str] = []
+    section_courante = None
+    legendes: list[str] = []
+    for m in charger_chapitre(dossier):
+        if m.type == "figure":
+            legendes.append(m.texte)
+            continue
+        if m.section != section_courante:
+            section_courante = m.section
+            parties.append(f"## {m.section}")
+        parties.append(m.texte)
+    if legendes:
+        parties.append("## Figure legends")
+        parties.extend(legendes)
+    return "\n\n".join(parties)

@@ -13,6 +13,8 @@ from recherche import Index, Morceau
 from vecteurs import fusion_rrf
 
 MODELE = "claude-opus-5-5"
+# Prix de MODELE en dollars par million de tokens (entrée, sortie), pour afficher le coût.
+PRIX_ENTREE, PRIX_SORTIE = 4.0, 20.0
 # Titre du livre cité dans les réponses (réglable dans la page ou avec la variable RAG_TITRE).
 TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology, Tenth Edition, by Kenneth Murphy, Casey Weaver, Leslie Berg")
 # Si Claude refuse une demande (filtres de sécurité), l'API réessaie toute seule avec un autre modèle.
@@ -211,3 +213,61 @@ def figures_citees(reponse: str) -> list[str]:
         if nom not in vues:
             vues.append(nom)
     return vues
+
+
+CONSIGNE_RESUME = """Tu es un assistant pédagogique en immunologie. On te donne le texte complet \
+d'un chapitre de {titre} (en anglais), avec les légendes de ses figures.
+Écris un résumé complet et structuré du chapitre, en {langue} :
+- commence par 2 ou 3 phrases qui donnent l'idée générale du chapitre ;
+- puis une partie par grande section, avec des titres courts et des puces ;
+- garde les notions, mécanismes, molécules et exemples importants, sans rien inventer ;
+- cite les sections entre crochets, ex. [section 16-7], et les figures utiles, ex. [Fig. 16.7] ;
+- termine par 5 à 8 « points clés » à retenir.
+{termes}Ne dis jamais « le manuel » : quand tu parles du livre, cite son titre court \
+(Janeway's Immunobiology)."""
+
+# Nombre moyen de tokens par mot pour un texte scientifique anglais (estimation avant envoi).
+TOKENS_PAR_MOT = 1.4
+SORTIE_ESTIMEE = 3000
+
+
+def estimer_cout(texte: str) -> tuple[int, float]:
+    """Estimation (tokens d'entrée, coût en dollars) d'un résumé, avant l'appel."""
+    entree = int(len(texte.split()) * TOKENS_PAR_MOT) + 500
+    return entree, cout(entree, SORTIE_ESTIMEE)
+
+
+def cout(entree: int, sortie: int) -> float:
+    return (entree * PRIX_ENTREE + sortie * PRIX_SORTIE) / 1_000_000
+
+
+def resumer_chapitre(cl: anthropic.Anthropic, chapitre: str, texte: str,
+                     langue: str = "Français", titre: str = TITRE_DEFAUT,
+                     usage: dict | None = None) -> Iterator[str]:
+    """Envoie le chapitre entier à Claude et renvoie le résumé morceau par morceau.
+    Les tokens réellement utilisés sont mis dans `usage` (entree, sortie)."""
+    if langue == "English":
+        lang, termes = "anglais (write the whole summary in English)", ""
+    else:
+        lang = "français"
+        termes = ("- Garde les termes techniques anglais entre parenthèses quand c'est utile "
+                  "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
+    with cl.beta.messages.stream(
+        model=MODELE,
+        max_tokens=16000,
+        betas=BETAS,
+        fallbacks="default",
+        output_config={"effort": "medium"},
+        system=CONSIGNE_RESUME.format(titre=titre, langue=lang, termes=termes),
+        messages=[{"role": "user", "content":
+                   f"<chapitre numero=\"{chapitre}\">\n{texte}\n</chapitre>\n\n"
+                   f"Résume ce chapitre {chapitre}."}],
+    ) as flux:
+        yield from flux.text_stream
+        final = flux.get_final_message()
+    if usage is not None:
+        usage["entree"] = final.usage.input_tokens
+        usage["sortie"] = final.usage.output_tokens
+    if final.stop_reason == "refusal":
+        yield ("\n\n_(Claude declined to summarize this chapter.)_" if langue == "English"
+               else "\n\n_(Claude a refusé de résumer ce chapitre.)_")
