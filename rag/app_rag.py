@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
+import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
@@ -131,6 +132,24 @@ TEXTES = {
         "resume_enregistre": "Résumé enregistré le {date} (coût d'origine : {cout} $). Le relire est gratuit.",
         "onglet_glossaire": "Glossaire",
         "onglet_cellules": "Cellules immunitaires × traits",
+        "onglet_smr": "Analyses génétiques (SMR)",
+        "smr_intro": "Vos analyses SMR + colocalisation (eQTL TenK10K de 28 types de cellules immunitaires × un GWAS), "
+                     "faites avec rag/smr.py. Un gène retenu a un SMR significatif (Bonferroni) et une colocalisation "
+                     "PP.H4 ≥ 0,8. Sans test HEIDI, deux variants voisins restent possibles.",
+        "smr_aucune": "Aucune analyse trouvée dans {d}. Lancez par exemple : python rag/smr.py FICHIER_GWAS --nom crohn --type cc",
+        "smr_choix": "Analyse",
+        "smr_resume": "Par type cellulaire",
+        "smr_graphe": "Gènes retenus (SMR + colocalisation) par type cellulaire",
+        "smr_genes": "Gènes retenus",
+        "smr_gene": "Détail d'un gène",
+        "smr_expliquer": "Expliquer avec le livre",
+        "smr_explique": "Question envoyée : la réponse s'affiche dans l'onglet « Question ».",
+        "smr_question": "Dans mon analyse génétique (SMR + colocalisation entre les eQTL TenK10K et le GWAS « {trait} »), "
+                        "le gène {gene} ressort dans ces cellules : {cellules}. {sens} (b_SMR = {b:.2f}, p = {p:.1e}, "
+                        "PP.H4 = {pp:.2f}). À partir du livre, explique le rôle de {gene} et de ces cellules, et comment "
+                        "cela pourrait contribuer à « {trait} ».",
+        "smr_sens_moins": "Une expression plus faible du gène va avec un risque (ou une valeur) plus élevé",
+        "smr_sens_plus": "Une expression plus forte du gène va avec un risque (ou une valeur) plus élevé",
         "cel_intro": "Colocalisations publiées par TenK10K entre les eQTL de 28 types de cellules immunitaires "
                      "(1 925 personnes) et des traits GWAS. Plus un trait a de gènes colocalisés, plus son signal "
                      "génétique passe par l'expression des gènes dans les cellules immunitaires. Gratuit, sans Claude.",
@@ -251,6 +270,24 @@ TEXTES = {
         "resume_enregistre": "Summary saved on {date} (original cost: ${cout}). Reading it again is free.",
         "onglet_glossaire": "Glossary",
         "onglet_cellules": "Immune cells × traits",
+        "onglet_smr": "Genetic analyses (SMR)",
+        "smr_intro": "Your SMR + colocalisation analyses (TenK10K eQTLs in 28 immune cell types × a GWAS), "
+                     "made with rag/smr.py. A gene is kept when its SMR test is significant (Bonferroni) and "
+                     "colocalisation PP.H4 ≥ 0.8. Without the HEIDI test, two nearby variants remain possible.",
+        "smr_aucune": "No analysis found in {d}. Run for example: python rag/smr.py GWAS_FILE --nom crohn --type cc",
+        "smr_choix": "Analysis",
+        "smr_resume": "By cell type",
+        "smr_graphe": "Genes kept (SMR + colocalisation) per cell type",
+        "smr_genes": "Genes kept",
+        "smr_gene": "Gene details",
+        "smr_expliquer": "Explain with the book",
+        "smr_explique": "Question sent: the answer appears in the “Question” tab.",
+        "smr_question": "In my genetic analysis (SMR + colocalisation between TenK10K eQTLs and the “{trait}” GWAS), "
+                        "the gene {gene} stands out in these cells: {cellules}. {sens} (b_SMR = {b:.2f}, p = {p:.1e}, "
+                        "PP.H4 = {pp:.2f}). Using the book, explain the role of {gene} and of these cells, and how "
+                        "this could contribute to “{trait}”.",
+        "smr_sens_moins": "Lower expression of the gene goes with higher risk (or a higher value)",
+        "smr_sens_plus": "Higher expression of the gene goes with higher risk (or a higher value)",
         "cel_intro": "Colocalisations published by TenK10K between eQTLs of 28 immune cell types "
                      "(1,925 people) and GWAS traits. The more colocalised genes a trait has, the more its genetic "
                      "signal acts through gene expression in immune cells. Free, no Claude call.",
@@ -416,8 +453,58 @@ def texte_cout(usage: dict) -> str:
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-tab_q, tab_c, tab_r, tab_g, tab_cel = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
-                                              T["onglet_glossaire"], T["onglet_cellules"]])
+tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr = st.tabs([T["onglet_question"], T["onglet_comparer"],
+                                                       T["onglet_resume"], T["onglet_glossaire"],
+                                                       T["onglet_cellules"], T["onglet_smr"]])
+
+
+def poser_question(q: str) -> None:
+    """Pose une question dans l'onglet Question (au prochain affichage de la page)."""
+    st.session_state["question"] = q
+    st.session_state["poser"] = True
+    st.session_state["smr_envoyee"] = True
+
+
+# Onglet Analyses génétiques : résultats de rag/smr.py, sans appel à Claude (sauf bouton « Expliquer »).
+with tab_smr:
+    st.caption(T["smr_intro"])
+    noms_smr = resultats_smr.analyses(dossier)
+    if not noms_smr:
+        st.info(T["smr_aucune"].format(d=resultats_smr.dossier(dossier)))
+    else:
+        import altair as alt
+        nom_smr = st.selectbox(T["smr_choix"], noms_smr)
+        res_smr = resultats_smr.charger(dossier, nom_smr)
+        if st.session_state.pop("smr_envoyee", False):
+            st.success(T["smr_explique"])
+        retenus = resultats_smr.meilleurs(res_smr)
+        compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
+                  .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
+                                            kept=("retenu", "sum"))
+                  .sort_values("kept", ascending=False).reset_index())
+        st.markdown(f"**{T['smr_graphe']}**")
+        st.altair_chart(alt.Chart(compte).mark_bar().encode(
+            x=alt.X("kept:Q", title=None), y=alt.Y("cell_type:N", sort="-x", title=None),
+            tooltip=["cell_type", "kept", "smr", "coloc"]).properties(height=max(250, 18 * len(compte))),
+            width="stretch")
+        genes = resultats_smr.par_gene(res_smr)
+        st.markdown(f"**{T['smr_genes']}** ({len(genes)})")
+        st.dataframe(genes, hide_index=True, width="stretch",
+                     column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        if not genes.empty:
+            gene = st.selectbox(T["smr_gene"], list(genes["symbol"]))
+            lignes = retenus[retenus["symbol"] == gene]
+            st.dataframe(lignes[["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4",
+                                 "p_eqtl", "p_gwas"]], hide_index=True, width="stretch",
+                         column_config={c: st.column_config.NumberColumn(format="%.2e")
+                                        for c in ("p_smr", "p_eqtl", "p_gwas")})
+            meilleur = lignes.iloc[0]
+            q = T["smr_question"].format(
+                trait=nom_smr, gene=gene, cellules=", ".join(dict.fromkeys(lignes["cell_type"])),
+                sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
+                b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
+            st.caption(q)
+            st.button(T["smr_expliquer"], type="primary", on_click=poser_question, args=(q,))
 
 
 @st.cache_data(show_spinner=False)

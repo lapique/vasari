@@ -108,6 +108,11 @@ tail -f ~/immuno-data/smr-crohn.log      # suivre l'avancement (Ctrl+C arrête s
 Résultats dans `~/immuno-data/.smr/<nom>/` : `resultats.csv` (un gène × type cellulaire par ligne),
 `resume.csv` (par type cellulaire : SMR significatifs après Bonferroni, colocalisations PP.H4 ≥ 0,8).
 
+Onglet « Genetic analyses (SMR) » de l'appli : choix de l'analyse, gènes retenus par type cellulaire
+(graphique), liste des gènes retenus, détail d'un gène et bouton « Explain with the book » qui pose
+la question correspondante dans l'onglet Question. Quand la case GWAS est cochée, Claude peut aussi
+consulter ces résultats dans le dialogue (outil `smr_results`).
+
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
