@@ -9,6 +9,7 @@ from typing import Iterator
 
 import anthropic
 
+import gwas
 from recherche import Index, Morceau
 from vecteurs import fusion_rrf
 
@@ -63,9 +64,15 @@ def _texte(reponse) -> str:
 
 
 def compter(usage: dict | None, u) -> None:
-    """Ajoute les tokens d'un appel (u = reponse.usage) au total `usage` (entree, sortie)."""
+    """Ajoute les tokens d'un appel (u = reponse.usage) au total `usage` (entree, sortie).
+    Avec le cache de prompt, les tokens relus du cache coûtent 10 % du prix normal et ceux
+    écrits dans le cache 125 % : `entree_facturee` est l'équivalent en tokens au prix normal."""
     if usage is not None and u is not None:
-        usage["entree"] = usage.get("entree", 0) + (u.input_tokens or 0)
+        normal = u.input_tokens or 0
+        ecrit = getattr(u, "cache_creation_input_tokens", 0) or 0
+        lu = getattr(u, "cache_read_input_tokens", 0) or 0
+        usage["entree"] = usage.get("entree", 0) + normal + ecrit + lu
+        usage["entree_facturee"] = usage.get("entree_facturee", 0) + normal + 1.25 * ecrit + 0.1 * lu
         usage["sortie"] = usage.get("sortie", 0) + (u.output_tokens or 0)
 
 
@@ -176,15 +183,25 @@ def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
     return [m for m in trouves if m.type == "figure" and m.image][:nb_images]
 
 
+# Nombre maximal d'allers-retours avec les outils GWAS avant d'obliger Claude à répondre.
+MAX_TOURS_OUTILS = 5
+
+
 def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
              langue: str = "Français", nb_images: int = 4,
              titre: str = TITRE_DEFAUT, suivi: list[str] | None = None,
-             usage: dict | None = None) -> Iterator[str]:
+             usage: dict | None = None, appels_gwas: list | None = None,
+             dossier_cache: str = "~/immuno-data") -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais.
 
     Les questions « pour aller plus loin », écrites par Claude après le marqueur @@SUIVI@@
     dans le même appel (pas de coût en plus), ne sont pas affichées : elles sont mises dans `suivi`.
+
+    Si `appels_gwas` est une liste, Claude peut interroger le GWAS Catalog (outils de gwas.py) ;
+    chaque appel y est noté. Le début du message (images + extraits) est alors mis en cache,
+    pour que les allers-retours avec les outils coûtent peu.
     """
+    avec_gwas = appels_gwas is not None
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
     for m in figures_a_joindre(trouves, nb_images):
@@ -192,21 +209,56 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         contenu.append({"type": "image", "source": {
             "type": "base64", "media_type": "image/png",
             "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
-    contenu.append({"type": "text", "text":
-                    f"<extraits>\n{contexte(trouves, langue)}\n</extraits>\n\nQuestion : {question}"})
-    with cl.beta.messages.stream(
-        model=MODELE,
-        max_tokens=16000,
-        betas=BETAS,
-        fallbacks="default",
-        output_config={"effort": "medium"},
-        system=consigne_reponse(langue, titre),
-        messages=[{"role": "user", "content": contenu}],
-    ) as flux:
-        yield from _sans_suivi(flux.text_stream, suivi if suivi is not None else [])
-        final = flux.get_final_message()
-    compter(usage, final.usage)
-    if final.stop_reason == "refusal":
+    bloc = {"type": "text", "text":
+            f"<extraits>\n{contexte(trouves, langue)}\n</extraits>\n\nQuestion : {question}"}
+    if avec_gwas:
+        bloc["cache_control"] = {"type": "ephemeral"}
+    contenu.append(bloc)
+    messages: list[dict] = [{"role": "user", "content": contenu}]
+    systeme = consigne_reponse(langue, titre) + (gwas.CONSIGNE if avec_gwas else "")
+    fin = {}
+
+    def textes() -> Iterator[str]:
+        for tour in range(MAX_TOURS_OUTILS + 1):
+            options = {}
+            if avec_gwas:
+                options["tools"] = gwas.OUTILS
+                if tour == MAX_TOURS_OUTILS:
+                    options["tool_choice"] = {"type": "none"}
+            ecrit = False
+            with cl.beta.messages.stream(
+                model=MODELE,
+                max_tokens=16000,
+                betas=BETAS,
+                fallbacks="default",
+                output_config={"effort": "medium"},
+                system=systeme,
+                messages=messages,
+                **options,
+            ) as flux:
+                for t in flux.text_stream:
+                    ecrit = ecrit or bool(t.strip())
+                    yield t
+                final = flux.get_final_message()
+            compter(usage, final.usage)
+            fin["message"] = final
+            if final.stop_reason != "tool_use":
+                return
+            # Claude demande des données GWAS : on les lui donne et on continue.
+            messages.append({"role": "assistant", "content": final.content})
+            resultats = []
+            for b in final.content:
+                if b.type == "tool_use":
+                    texte, erreur = gwas.executer(b.name, b.input, appels_gwas, dossier_cache)
+                    resultats.append({"type": "tool_result", "tool_use_id": b.id,
+                                      "content": texte, "is_error": erreur})
+            messages.append({"role": "user", "content": resultats})
+            if ecrit:
+                yield "\n\n"
+
+    yield from _sans_suivi(textes(), suivi if suivi is not None else [])
+    final = fin.get("message")
+    if final is not None and final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to answer this question.)_" if langue == "English"
                else "\n\n_(Claude a refusé de répondre à cette question.)_")
 

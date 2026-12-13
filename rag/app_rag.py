@@ -20,6 +20,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
+from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
@@ -87,6 +88,14 @@ TEXTES = {
         "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
+        "gwas": "Consulter aussi le GWAS Catalog (internet)",
+        "gwas_aide": "Pour une question sur un gène, un variant (rs…), une maladie ou un trait, Claude peut "
+                     "interroger le GWAS Catalog (EBI, gratuit) et combiner ces associations avec le livre. "
+                     "Environ 1 à 3 centimes de plus par question qui l'utilise.",
+        "gwas_titre": "Données GWAS Catalog utilisées",
+        "gwas_aucun": "Claude n'a pas interrogé le GWAS Catalog pour cette question.",
+        "gwas_resultats": "{n} résultat(s)",
+        "gwas_etudes": "Études citées : ",
         "onglet_question": "Question",
         "cout_question": "Coût de cette question : {entree} tokens envoyés + {sortie} tokens écrits = **{cout} $** "
                          "(≈ {cents} centime(s)).",
@@ -185,6 +194,14 @@ TEXTES = {
         "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
+        "gwas": "Also consult the GWAS Catalog (internet)",
+        "gwas_aide": "For a question about a gene, a variant (rs…), a disease or a trait, Claude can query "
+                     "the GWAS Catalog (EBI, free) and combine these associations with the book. "
+                     "About 1 to 3 cents more per question that uses it.",
+        "gwas_titre": "GWAS Catalog data used",
+        "gwas_aucun": "Claude did not query the GWAS Catalog for this question.",
+        "gwas_resultats": "{n} result(s)",
+        "gwas_etudes": "Studies cited: ",
         "onglet_question": "Question",
         "cout_question": "Cost of this question: {entree} tokens sent + {sortie} tokens written = **${cout}** "
                          "(≈ {cents} cent(s)).",
@@ -304,6 +321,7 @@ with st.sidebar:
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
     avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
+    avec_gwas = st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
     if vecteurs_disponibles():
         avec_vecteurs = st.checkbox(T["vecteurs"], value=True, help=T["vecteurs_aide"])
     else:
@@ -362,7 +380,7 @@ def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
 
 def texte_cout(usage: dict) -> str:
     """Ligne « Coût de cette question : … » à partir des tokens comptés."""
-    d, c = montant(cout(usage.get("entree", 0), usage.get("sortie", 0)), 3)
+    d, c = montant(cout(usage.get("entree_facturee", usage.get("entree", 0)), usage.get("sortie", 0)), 3)
     nombre = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
     return T["cout_question"].format(entree=nombre(usage.get("entree", 0)),
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
@@ -513,7 +531,9 @@ with tab_q:
 
             st.subheader(T["reponse"])
             suivi: list[str] = []
-            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage))
+            appels_gwas: list | None = [] if avec_gwas else None
+            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage,
+                                               appels_gwas, dossier))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()
@@ -528,6 +548,7 @@ with tab_q:
             st.stop()
         # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
         resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi, "usage": usage,
+                    "gwas": appels_gwas,
                     "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
         st.session_state["resultat"] = resultat
     elif resultat:
@@ -545,6 +566,21 @@ with tab_q:
             st.markdown(f"**{T['suivi']}**")
             for i, q in enumerate(resultat["suivi"]):
                 st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
+
+        # Appels au GWAS Catalog faits par Claude, et liens vers les études citées.
+        if resultat.get("gwas") is not None:
+            with st.container(border=True):
+                st.markdown(f"**{T['gwas_titre']}**")
+                etudes = etudes_citees(reponse)
+                if etudes:
+                    st.markdown(T["gwas_etudes"] + " · ".join(
+                        f"[{a}]({LIEN_ETUDE.format(a)})" for a in etudes))
+                if not resultat["gwas"]:
+                    st.caption(T["gwas_aucun"])
+                for a in resultat["gwas"]:
+                    params = ", ".join(f"{k}={v}" for k, v in a["entree"].items())
+                    etat = a.get("erreur") or T["gwas_resultats"].format(n=a.get("nb", 0))
+                    st.caption(f"`{a['outil']}` ({params}) : {etat}")
 
         # Définitions du glossaire envoyées à Claude, affichées sous la réponse.
         definitions = [m for m in trouves if m.type == "glossaire"]
