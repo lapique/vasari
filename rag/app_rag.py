@@ -18,7 +18,7 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import (TITRE_DEFAUT, client, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
+from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
 from vecteurs import disponible as vecteurs_disponibles, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
@@ -82,6 +82,22 @@ TEXTES = {
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
+        "onglet_comparer": "Comparer les recherches",
+        "comp_intro": "Pour juger si la recherche par le sens aide : les passages trouvés par chaque méthode, "
+                      "côte à côte, avec leur rang. Claude n'écrit pas de réponse, c'est gratuit.",
+        "comp_question": "Question à tester",
+        "comp_traduire": "Traduire d'abord en anglais avec Claude (moins d'un centime)",
+        "comp_traduire_aide": "Le livre est en anglais : sans traduction, une question en français ne trouve "
+                              "presque rien par mots-clés (BM25). La recherche par le sens, elle, comprend le français "
+                              "avec BGE-M3. Décochez pour tester une question écrite en anglais, gratuitement.",
+        "comp_bouton": "Comparer",
+        "comp_sans_vecteurs": "Activez « Recherche aussi par le sens (vecteurs) » dans la barre de gauche pour comparer.",
+        "comp_bm25": "Mots-clés seuls (BM25)",
+        "comp_vecteurs": "Sens seul (vecteurs)",
+        "comp_hybride": "Hybride (utilisée pour les réponses)",
+        "comp_communs": "{n} passages sur {k} trouvés à la fois par les mots-clés et par le sens. "
+                        "🟢 = trouvé par les deux méthodes ; 🔵 = trouvé seulement par le sens ; "
+                        "🟠 = trouvé seulement par les mots-clés.",
         "onglet_resume": "Résumé de chapitre",
         "resume_intro": "Le chapitre entier (texte et légendes, sans les images) est envoyé à Claude, "
                         "qui en fait un résumé complet. Le résumé est enregistré : le relire ensuite est gratuit.",
@@ -155,6 +171,21 @@ TEXTES = {
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
+        "onglet_comparer": "Compare searches",
+        "comp_intro": "To judge whether search by meaning helps: the passages found by each method, "
+                      "side by side, with their rank. Claude writes no answer, so it is free.",
+        "comp_question": "Question to test",
+        "comp_traduire": "Translate into English with Claude first (less than one cent)",
+        "comp_traduire_aide": "The book is in English: without translation, a French question finds almost "
+                              "nothing by keywords (BM25). Search by meaning understands French with BGE-M3. "
+                              "Untick to test a question written in English, for free.",
+        "comp_bouton": "Compare",
+        "comp_sans_vecteurs": "Turn on \"Also search by meaning (vectors)\" in the sidebar to compare.",
+        "comp_bm25": "Keywords only (BM25)",
+        "comp_vecteurs": "Meaning only (vectors)",
+        "comp_hybride": "Hybrid (used for answers)",
+        "comp_communs": "{n} of {k} passages found by both keywords and meaning. "
+                        "🟢 = found by both methods; 🔵 = found only by meaning; 🟠 = found only by keywords.",
         "onglet_resume": "Chapter summary",
         "resume_intro": "The whole chapter (text and legends, without images) is sent to Claude, "
                         "which writes a full summary. The summary is saved, so reading it again is free.",
@@ -283,7 +314,46 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 
-tab_q, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_resume"], T["onglet_glossaire"]])
+tab_q, tab_c, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
+                                     T["onglet_glossaire"]])
+
+# Onglet Comparer : les passages trouvés par BM25 seul, par les vecteurs seuls et par l'hybride,
+# côte à côte. Pas de réponse de Claude (seulement la traduction, facultative).
+with tab_c:
+    st.caption(T["comp_intro"])
+    if vect is None:
+        st.info(T["comp_sans_vecteurs"])
+    else:
+        q_comp = st.text_input(T["comp_question"], placeholder=T["exemple"], key="q_comp")
+        traduire = st.checkbox(T["comp_traduire"], value=True, help=T["comp_traduire_aide"])
+        if st.button(T["comp_bouton"], type="primary") and q_comp.strip():
+            requete_c = q_comp
+            if traduire:
+                try:
+                    with st.spinner(T["recherche"]):
+                        requete_c = requete_anglaise(client(cle or None), q_comp)
+                except (anthropic.APIError, TypeError) as e:
+                    st.error(T["err_api"].format(code=getattr(e, "status_code", "-"), msg=str(e)))
+                    st.stop()
+            st.session_state["comparaison"] = (requete_c, comparer(index, vect, requete_c, k))
+        if st.session_state.get("comparaison"):
+            requete_c, res = st.session_state["comparaison"]
+            st.caption(T["requete"].format(q=" · ".join(requete_c.splitlines())))
+            ids_bm25 = {m.id for m in res["bm25"]}
+            ids_sens = {m.id for m in res["vecteurs"]}
+            st.markdown(T["comp_communs"].format(n=len(ids_bm25 & ids_sens), k=len(res["bm25"])))
+
+            def pastille(m) -> str:
+                return "🟢" if m.id in ids_bm25 and m.id in ids_sens else "🔵" if m.id in ids_sens else "🟠"
+
+            for col, cle_res, titre_col in zip(st.columns(3), ("bm25", "vecteurs", "hybride"),
+                                               (T["comp_bm25"], T["comp_vecteurs"], T["comp_hybride"])):
+                with col:
+                    st.markdown(f"**{titre_col}**")
+                    for rang, m in enumerate(res[cle_res], start=1):
+                        nom = m.figure if m.type == "figure" else m.section
+                        with st.expander(f"{rang}. {pastille(m)} {nom}"):
+                            st.write(m.texte)
 
 # Onglet Résumé : le chapitre entier est envoyé à Claude (pas de recherche BM25/vecteurs).
 # Le résumé est enregistré dans <dossier>/.resumes/ : le relire ensuite ne coûte rien.
