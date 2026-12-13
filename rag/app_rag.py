@@ -144,6 +144,10 @@ TEXTES = {
         "smr_graphe": "Gènes retenus (SMR + colocalisation) par type cellulaire",
         "smr_genes": "Gènes retenus",
         "smr_gene": "Détail d'un gène",
+        "smr_filtre": "Filtrer (gène ou type cellulaire, ex. IL7 ou CD4_TCM)",
+        "smr_vue": "Affichage",
+        "smr_vue_gene": "Un gène par ligne",
+        "smr_vue_ligne": "Gène × type cellulaire",
         "smr_expliquer": "Expliquer avec le livre",
         "smr_explique": "Question envoyée : la réponse s'affiche dans l'onglet « Question ».",
         "smr_question": "Dans mon analyse génétique (SMR + colocalisation entre les eQTL TenK10K et le GWAS « {trait} »), "
@@ -284,6 +288,10 @@ TEXTES = {
         "smr_graphe": "Genes kept (SMR + colocalisation) per cell type",
         "smr_genes": "Genes kept",
         "smr_gene": "Gene details",
+        "smr_filtre": "Filter (gene or cell type, e.g. IL7 or CD4_TCM)",
+        "smr_vue": "View",
+        "smr_vue_gene": "One gene per row",
+        "smr_vue_ligne": "Gene × cell type",
         "smr_expliquer": "Explain with the book",
         "smr_explique": "Question sent: the answer appears in the “Question” tab.",
         "smr_question": "In my genetic analysis (SMR + colocalisation between TenK10K eQTLs and the “{trait}” GWAS), "
@@ -501,8 +509,24 @@ with tab_smr:
             width="stretch")
         genes = resultats_smr.par_gene(res_smr)
         st.markdown(f"**{T['smr_genes']}** ({len(genes)})")
-        st.dataframe(genes, hide_index=True, width="stretch",
-                     column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        c1, c2 = st.columns([2, 3])
+        filtre_smr = c1.text_input(T["smr_filtre"], key="filtre_smr").strip().lower()
+        vue = c2.radio(T["smr_vue"], [T["smr_vue_gene"], T["smr_vue_ligne"]], horizontal=True)
+        if vue == T["smr_vue_gene"]:
+            tableau = genes
+            if filtre_smr:
+                tableau = genes[genes["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                | genes["cell_types"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch",
+                         column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        else:
+            # Une ligne par gène × type cellulaire (comme dans le fichier de log).
+            tableau = retenus[["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4"]]
+            if filtre_smr:
+                tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                  | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch",
+                         column_config={"p_smr": st.column_config.NumberColumn(format="%.1e")})
         if not genes.empty:
             gene = st.selectbox(T["smr_gene"], list(genes["symbol"]))
             lignes = retenus[retenus["symbol"] == gene]
