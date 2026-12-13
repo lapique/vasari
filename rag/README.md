@@ -128,6 +128,9 @@ Facultatif : le glossaire, dans `~/immuno-data/glossaire/rag-glossaire.txt`, une
 (terme, définition, puis les chapitres entre parenthèses). Il est consultable dans l'onglet
 « Glossary / Glossaire » (sans appel à Claude), et la case « Chercher aussi dans le glossaire »
 ajoute les 3 entrées les plus proches aux extraits envoyés à Claude, qui les cite [Glossary: terme].
+Vos propres définitions (ex. eQTL, SMR…) peuvent aller dans un autre fichier `.txt` du même dossier,
+par exemple `~/immuno-data/glossaire/mes-definitions.txt`, au même format (un terme suivi de sa définition
+par paragraphe, une ligne vide entre deux entrées). Tous les `.txt` du dossier sont chargés au lancement.
 
 Facultatif : une image de la couverture nommée `couverture.png` (ou `.jpg`) placée directement dans
 `~/immuno-data/` s'affiche à côté de la référence du livre, sous le titre de la page.

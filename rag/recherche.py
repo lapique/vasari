@@ -180,13 +180,20 @@ def separer_terme(entree: str) -> tuple[str, str]:
 
 
 def charger_glossaire(dossier: str | Path) -> list[Morceau]:
-    """Le glossaire : rag-glossaire.txt, une entrée par paragraphe (terme puis définition,
-    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »)."""
-    fichier = Path(dossier).expanduser() / "rag-glossaire.txt"
-    if not fichier.exists():
-        return []
+    """Le glossaire : rag-glossaire.txt (celui du livre), une entrée par paragraphe (terme puis définition,
+    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »), plus tous les autres fichiers
+    .txt du même dossier (vos propres définitions, ex. mes-definitions.txt), au même format."""
+    d = Path(dossier).expanduser()
+    fichiers = sorted(d.glob("*.txt"), key=lambda f: (f.name != "rag-glossaire.txt", f.name))
     morceaux = []
-    for bloc in re.split(r"\n\s*\n", fichier.read_text(encoding="utf-8")):
+    for fichier in fichiers:
+        morceaux += _entrees_glossaire(fichier.read_text(encoding="utf-8"))
+    return morceaux
+
+
+def _entrees_glossaire(contenu: str) -> list[Morceau]:
+    morceaux = []
+    for bloc in re.split(r"\n\s*\n", contenu):
         lignes = [l for l in bloc.strip().splitlines() if l.strip().lower() not in ("glossary", "glossaire")]
         entree = " ".join(" ".join(lignes).split())
         if not entree or entree.lower() in ("glossary", "glossaire"):
@@ -203,7 +210,7 @@ def charger_glossaire(dossier: str | Path) -> list[Morceau]:
 
 def dossier_glossaire(racine: str | Path) -> Path | None:
     d = Path(racine).expanduser() / "glossaire"
-    return d if (d / "rag-glossaire.txt").exists() else None
+    return d if d.is_dir() and any(d.glob("*.txt")) else None
 
 
 # ---------------------------------------------------------------- recherche
