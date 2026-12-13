@@ -57,6 +57,39 @@ sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût 
 avec Opus) est affiché avant le clic, et le coût réel après. Le résumé est enregistré dans
 `~/immuno-data/.resumes/` (un fichier par chapitre et par langue) : le relire ensuite est gratuit.
 
+## Données GWAS (GWAS Catalog)
+
+Case « Also consult the GWAS Catalog » dans la barre de gauche (décochée par défaut).
+Quand elle est cochée, Claude peut interroger lui-même le [GWAS Catalog](https://www.ebi.ac.uk/gwas/)
+(API REST v2 de l'EBI, gratuite, sans compte) pour une question sur un gène, un variant (rs…),
+une maladie ou un trait. Il combine ces associations avec le livre et cite les études ainsi :
+`[GWAS: GCST…]`. Sous la réponse : les liens vers les études citées et la liste des requêtes faites.
+
+- Code : `rag/gwas.py` (3 outils : trouver le libellé EFO d'un trait, associations triées par p-valeur, études).
+- Les réponses de l'API sont gardées 30 jours dans `~/immuno-data/.gwas/` (reposer la question ne refait pas l'appel).
+- Coût : environ 1 à 3 centimes de plus par question qui utilise le GWAS Catalog
+  (le début du message est mis en cache pour que les allers-retours coûtent peu).
+- Pas encore branchés : OpenGWAS (jeton), Pan-UK Biobank, FinnGen (gros fichiers).
+
+## Cellules immunitaires × traits (TenK10K)
+
+Onglet « Immune cells × traits » : les colocalisations publiées par TenK10K entre les eQTL de
+28 types de cellules immunitaires et des traits GWAS (gratuit, sans Claude). Classement des traits
+par nombre de gènes colocalisés, carte trait × type cellulaire, recherche d'un gène.
+Si la case GWAS est cochée, Claude peut aussi s'en servir dans ses réponses (outil `tenk10k_coloc`).
+
+```bash
+mkdir -p ~/immuno-data/tenk10k && cd ~/immuno-data/tenk10k
+wget -O coloc_100kb.zip "https://zenodo.org/records/17474113/files/coloc_100kb.zip?download=1"   # 626 Mo
+unzip -q coloc_100kb.zip
+```
+
+La première ouverture de l'onglet lit tous les fichiers (une seule fois) et garde les
+colocalisations probables (PP.H4 ≥ 0,5) dans `~/immuno-data/.tenk10k/colocalisations-v2.csv`
+(quelques minutes pour les 40 000 fichiers). Les gènes ENSG… sont traduits en symboles avec la
+table de l'HGNC, téléchargée une fois (17 Mo).
+Code : `rag/tenk10k.py`. Données : Zenodo 17474113, licence CC-BY 4.0.
+
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.

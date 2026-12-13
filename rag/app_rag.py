@@ -20,6 +20,8 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
+from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
+import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
@@ -87,6 +89,14 @@ TEXTES = {
         "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
+        "gwas": "Consulter aussi le GWAS Catalog (internet)",
+        "gwas_aide": "Pour une question sur un gène, un variant (rs…), une maladie ou un trait, Claude peut "
+                     "interroger le GWAS Catalog (EBI, gratuit) et combiner ces associations avec le livre. "
+                     "Environ 1 à 3 centimes de plus par question qui l'utilise.",
+        "gwas_titre": "Données GWAS Catalog utilisées",
+        "gwas_aucun": "Claude n'a pas interrogé le GWAS Catalog pour cette question.",
+        "gwas_resultats": "{n} résultat(s)",
+        "gwas_etudes": "Études citées : ",
         "onglet_question": "Question",
         "cout_question": "Coût de cette question : {entree} tokens envoyés + {sortie} tokens écrits = **{cout} $** "
                          "(≈ {cents} centime(s)).",
@@ -120,6 +130,21 @@ TEXTES = {
                        "(≈ {cents} centimes).",
         "resume_enregistre": "Résumé enregistré le {date} (coût d'origine : {cout} $). Le relire est gratuit.",
         "onglet_glossaire": "Glossaire",
+        "onglet_cellules": "Cellules immunitaires × traits",
+        "cel_intro": "Colocalisations publiées par TenK10K entre les eQTL de 28 types de cellules immunitaires "
+                     "(1 925 personnes) et des traits GWAS. Plus un trait a de gènes colocalisés, plus son signal "
+                     "génétique passe par l'expression des gènes dans les cellules immunitaires. Gratuit, sans Claude.",
+        "cel_absent": "Données TenK10K absentes. Téléchargez coloc_100kb.zip (Zenodo 17474113) et "
+                      "décompressez-le dans {d}.",
+        "cel_lecture": "Première lecture des fichiers TenK10K (une seule fois)…",
+        "cel_seuil": "Seuil PP.H4 (probabilité d'un variant partagé)",
+        "cel_vide": "Aucune colocalisation lue. Le format des fichiers n'a pas été reconnu : envoyez à Claude "
+                    "le résultat de « head -5 » sur un fichier.",
+        "cel_resume": "{n} colocalisations lues ({t} traits, {c} types cellulaires).",
+        "cel_classement": "Traits classés par nombre de gènes colocalisés",
+        "cel_carte": "Nombre de gènes colocalisés par trait et type cellulaire",
+        "cel_gene": "Chercher un gène (ex. IL7R)",
+        "cel_relire": "Relire les fichiers (après une mise à jour des données)",
         "chercher_terme": "Chercher un terme (ou un mot de la définition)",
         "nb_termes": "{n} entrées affichées sur {total}.",
         "pas_glossaire": "Aucun glossaire trouvé. Mettez le fichier rag-glossaire.txt dans {d}.",
@@ -185,6 +210,14 @@ TEXTES = {
         "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
+        "gwas": "Also consult the GWAS Catalog (internet)",
+        "gwas_aide": "For a question about a gene, a variant (rs…), a disease or a trait, Claude can query "
+                     "the GWAS Catalog (EBI, free) and combine these associations with the book. "
+                     "About 1 to 3 cents more per question that uses it.",
+        "gwas_titre": "GWAS Catalog data used",
+        "gwas_aucun": "Claude did not query the GWAS Catalog for this question.",
+        "gwas_resultats": "{n} result(s)",
+        "gwas_etudes": "Studies cited: ",
         "onglet_question": "Question",
         "cout_question": "Cost of this question: {entree} tokens sent + {sortie} tokens written = **${cout}** "
                          "(≈ {cents} cent(s)).",
@@ -217,6 +250,20 @@ TEXTES = {
                        "(≈ {cents} cents).",
         "resume_enregistre": "Summary saved on {date} (original cost: ${cout}). Reading it again is free.",
         "onglet_glossaire": "Glossary",
+        "onglet_cellules": "Immune cells × traits",
+        "cel_intro": "Colocalisations published by TenK10K between eQTLs of 28 immune cell types "
+                     "(1,925 people) and GWAS traits. The more colocalised genes a trait has, the more its genetic "
+                     "signal acts through gene expression in immune cells. Free, no Claude call.",
+        "cel_absent": "TenK10K data not found. Download coloc_100kb.zip (Zenodo 17474113) and unzip it into {d}.",
+        "cel_lecture": "First read of the TenK10K files (only once)…",
+        "cel_seuil": "PP.H4 threshold (probability of a shared variant)",
+        "cel_vide": "No colocalisation read. The file format was not recognised: send Claude "
+                    "the output of “head -5” on one file.",
+        "cel_resume": "{n} colocalisations read ({t} traits, {c} cell types).",
+        "cel_classement": "Traits ranked by number of colocalised genes",
+        "cel_carte": "Number of colocalised genes per trait and cell type",
+        "cel_gene": "Look up a gene (e.g. IL7R)",
+        "cel_relire": "Re-read the files (after a data update)",
         "chercher_terme": "Search a term (or a word in the definition)",
         "nb_termes": "Showing {n} of {total} entries.",
         "pas_glossaire": "No glossary found. Put the rag-glossaire.txt file in {d}.",
@@ -304,6 +351,7 @@ with st.sidebar:
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
     avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
+    avec_gwas = st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
     if vecteurs_disponibles():
         avec_vecteurs = st.checkbox(T["vecteurs"], value=True, help=T["vecteurs_aide"])
     else:
@@ -362,14 +410,67 @@ def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
 
 def texte_cout(usage: dict) -> str:
     """Ligne « Coût de cette question : … » à partir des tokens comptés."""
-    d, c = montant(cout(usage.get("entree", 0), usage.get("sortie", 0)), 3)
+    d, c = montant(cout(usage.get("entree_facturee", usage.get("entree", 0)), usage.get("sortie", 0)), 3)
     nombre = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
     return T["cout_question"].format(entree=nombre(usage.get("entree", 0)),
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-tab_q, tab_c, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
-                                     T["onglet_glossaire"]])
+tab_q, tab_c, tab_r, tab_g, tab_cel = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
+                                              T["onglet_glossaire"], T["onglet_cellules"]])
+
+
+@st.cache_data(show_spinner=False)
+def coloc_de(racine: str):
+    """Tableau des colocalisations TenK10K (None si les données sont absentes)."""
+    if not tenk10k.disponible(racine):
+        return None
+    barre = st.progress(0.0, T["cel_lecture"])
+    # 40 000 petits fichiers : on ne met la barre à jour que tous les 200 fichiers.
+    df = tenk10k.charger(racine, lambda i, n: (i % 200 == 0 or i == n)
+                         and barre.progress(i / n, T["cel_lecture"] + f" {i}/{n}"))
+    barre.empty()
+    return df
+
+
+coloc = coloc_de(dossier)
+
+# Onglet Cellules immunitaires × traits : colocalisations TenK10K, sans appel à Claude.
+with tab_cel:
+    st.caption(T["cel_intro"])
+    if coloc is None:
+        st.info(T["cel_absent"].format(d=tenk10k.dossier_donnees(dossier)))
+    elif coloc.empty:
+        st.warning(T["cel_vide"])
+    else:
+        import altair as alt
+        st.caption(T["cel_resume"].format(n=f"{len(coloc):,}".replace(",", " "),
+                                          t=coloc["trait"].nunique(), c=coloc["cell_type"].nunique()))
+        seuil = st.slider(T["cel_seuil"], 0.5, 0.99, tenk10k.SEUIL_DEFAUT, 0.01)
+        classement = tenk10k.classement_traits(coloc, seuil)
+        st.markdown(f"**{T['cel_classement']}**")
+        st.dataframe(classement, hide_index=True, use_container_width=True)
+        tab = tenk10k.tableau(coloc, seuil)
+        if not tab.empty:
+            st.markdown(f"**{T['cel_carte']}**")
+            ordre = list(classement["trait"])
+            carte = alt.Chart(tab).mark_rect().encode(
+                x=alt.X("cell_type:N", title=None, sort="-color"),
+                y=alt.Y("trait:N", title=None, sort=ordre),
+                color=alt.Color("n_genes:Q", scale=alt.Scale(scheme="blues"), title="n"),
+                tooltip=["trait", "cell_type", "n_genes"],
+            ).properties(height=max(300, 14 * len(ordre)))
+            st.altair_chart(carte, use_container_width=True)
+        gene = st.text_input(T["cel_gene"]).strip()
+        if gene:
+            choix = (coloc["gene"].str.lower() == gene.lower()) | (coloc["symbol"].str.lower() == gene.lower())
+            st.dataframe(coloc[choix & (coloc["pp_h4"] >= seuil)].sort_values("pp_h4", ascending=False)
+                         [["trait", "category", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]],
+                         hide_index=True, use_container_width=True)
+        if st.button(T["cel_relire"]):
+            tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
+            coloc_de.clear()
+            st.rerun()
 
 # Onglet Comparer : les passages trouvés par BM25 seul, par les vecteurs seuls et par l'hybride,
 # côte à côte. Pas de réponse de Claude (seulement la traduction, facultative).
@@ -513,7 +614,10 @@ with tab_q:
 
             st.subheader(T["reponse"])
             suivi: list[str] = []
-            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage))
+            appels_gwas: list | None = [] if avec_gwas else None
+            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage,
+                                               appels_gwas, dossier,
+                                               coloc if coloc is not None and not coloc.empty else None))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()
@@ -528,6 +632,7 @@ with tab_q:
             st.stop()
         # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
         resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi, "usage": usage,
+                    "gwas": appels_gwas,
                     "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
         st.session_state["resultat"] = resultat
     elif resultat:
@@ -545,6 +650,21 @@ with tab_q:
             st.markdown(f"**{T['suivi']}**")
             for i, q in enumerate(resultat["suivi"]):
                 st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
+
+        # Appels au GWAS Catalog faits par Claude, et liens vers les études citées.
+        if resultat.get("gwas") is not None:
+            with st.container(border=True):
+                st.markdown(f"**{T['gwas_titre']}**")
+                etudes = etudes_citees(reponse)
+                if etudes:
+                    st.markdown(T["gwas_etudes"] + " · ".join(
+                        f"[{a}]({LIEN_ETUDE.format(a)})" for a in etudes))
+                if not resultat["gwas"]:
+                    st.caption(T["gwas_aucun"])
+                for a in resultat["gwas"]:
+                    params = ", ".join(f"{k}={v}" for k, v in a["entree"].items())
+                    etat = a.get("erreur") or T["gwas_resultats"].format(n=a.get("nb", 0))
+                    st.caption(f"`{a['outil']}` ({params}) : {etat}")
 
         # Définitions du glossaire envoyées à Claude, affichées sous la réponse.
         definitions = [m for m in trouves if m.type == "glossaire"]
