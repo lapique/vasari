@@ -64,6 +64,7 @@ TEXTES = {
         "images_jointes": "Images jointes : ",
         "aucune": "aucune",
         "suivi": "Pour aller plus loin",
+        "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
         "onglet_glossaire": "Glossaire",
@@ -113,6 +114,7 @@ TEXTES = {
         "images_jointes": "Images attached: ",
         "aucune": "none",
         "suivi": "Go further",
+        "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
         "onglet_glossaire": "Glossary",
@@ -277,6 +279,14 @@ with tab_q:
             st.markdown(f"**{T['suivi']}**")
             for i, q in enumerate(resultat["suivi"]):
                 st.button(f"➜ {q}", key=f"suivi{i}", on_click=poser_suivi, args=(q,))
+
+        # Définitions du glossaire envoyées à Claude, affichées sous la réponse.
+        definitions = [m for m in trouves if m.type == "glossaire"]
+        if definitions:
+            with st.container(border=True):
+                st.markdown(f"**{T['definitions']}**")
+                for m in definitions:
+                    st.markdown(f"**{m.section}** {m.texte[len(m.section):].strip()}")
 
         # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
         par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
