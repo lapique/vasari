@@ -80,6 +80,10 @@ def chercher(texte: str, brut: bool = False) -> None:
     if brut:
         print("URL :", url_t)
         print(json.dumps(d_t, indent=1)[:1500])
+    # Si un trait EFO a exactement le nom cherché (ex. « lymphocyte count »), on ne garde que lui :
+    # sinon « CD19-positive B-lymphocyte count » passerait avant.
+    exacts = [t for t in traits if _champ(t, "efo_trait", "trait", "label").lower() == texte.strip().lower()]
+    traits = exacts or traits
     libelles = [l for l in (_champ(t, "trait", "efo_trait", "label") for t in traits) if l] or [texte]
     ids = [i for i in (_champ(t, "short_form", "efo_id", "shortForm", "id") for t in traits) if i]
     print("Traits EFO trouvés :", ", ".join(libelles), ("(" + ", ".join(ids) + ")") if ids else "")
@@ -96,7 +100,7 @@ def chercher(texte: str, brut: bool = False) -> None:
             marque = {True: "OUI", False: "non", None: "?"}[complet]
             lignes.append((complet is not True, f"{acc}\tstats complètes: {marque}\t"
                            f"{_champ(e, 'disease_trait', 'reported_trait')[:50]}\t"
-                           f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:60]}\t"
+                           f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:70]}\t"
                            f"{_champ(e, 'first_author', 'author')} {_champ(e, 'publication_date', 'pubmed_id')}"))
         if vus and not brut:
             break
