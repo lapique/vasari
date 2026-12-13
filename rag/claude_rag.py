@@ -62,7 +62,14 @@ def _texte(reponse) -> str:
     return "".join(b.text for b in reponse.content if b.type == "text").strip()
 
 
-def requete_anglaise(cl: anthropic.Anthropic, question: str) -> str:
+def compter(usage: dict | None, u) -> None:
+    """Ajoute les tokens d'un appel (u = reponse.usage) au total `usage` (entree, sortie)."""
+    if usage is not None and u is not None:
+        usage["entree"] = usage.get("entree", 0) + (u.input_tokens or 0)
+        usage["sortie"] = usage.get("sortie", 0) + (u.output_tokens or 0)
+
+
+def requete_anglaise(cl: anthropic.Anthropic, question: str, usage: dict | None = None) -> str:
     """Le texte est en anglais : on traduit la question en mots-clés pour la recherche."""
     r = cl.beta.messages.create(
         model=MODELE,
@@ -73,6 +80,7 @@ def requete_anglaise(cl: anthropic.Anthropic, question: str) -> str:
         system=CONSIGNE_REQUETE,
         messages=[{"role": "user", "content": question}],
     )
+    compter(usage, r.usage)
     if r.stop_reason == "refusal":
         return question
     return _texte(r) or question
@@ -157,7 +165,8 @@ def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
 
 def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
              langue: str = "Français", nb_images: int = 4,
-             titre: str = TITRE_DEFAUT, suivi: list[str] | None = None) -> Iterator[str]:
+             titre: str = TITRE_DEFAUT, suivi: list[str] | None = None,
+             usage: dict | None = None) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais.
 
     Les questions « pour aller plus loin », écrites par Claude après le marqueur @@SUIVI@@
@@ -183,6 +192,7 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
     ) as flux:
         yield from _sans_suivi(flux.text_stream, suivi if suivi is not None else [])
         final = flux.get_final_message()
+    compter(usage, final.usage)
     if final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to answer this question.)_" if langue == "English"
                else "\n\n_(Claude a refusé de répondre à cette question.)_")
@@ -275,9 +285,7 @@ def resumer_chapitre(cl: anthropic.Anthropic, chapitre: str, texte: str,
     ) as flux:
         yield from flux.text_stream
         final = flux.get_final_message()
-    if usage is not None:
-        usage["entree"] = final.usage.input_tokens
-        usage["sortie"] = final.usage.output_tokens
+    compter(usage, final.usage)
     if final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to summarize this chapter.)_" if langue == "English"
                else "\n\n_(Claude a refusé de résumer ce chapitre.)_")
