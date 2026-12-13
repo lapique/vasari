@@ -2,6 +2,7 @@
 
 Exemples :
     python rag/telecharger_gwas.py chercher "Crohn's disease"
+    python rag/telecharger_gwas.py chercher 32888494        (toutes les études d'un article PubMed)
     python rag/telecharger_gwas.py telecharger GCST004132
 
 Les fichiers vont dans ~/immuno-data/gwas-sumstats/ (réglable avec --dossier).
@@ -18,7 +19,8 @@ import urllib.request
 from pathlib import Path
 
 API = "https://www.ebi.ac.uk/gwas/rest/api/v2"
-FTP = "https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics"
+# En http : chez Francis, le https de ftp.ebi.ac.uk refuse parfois les connexions.
+FTP = "http://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics"
 ENTETE = {"User-Agent": "vasari-rag/1.0", "Accept": "application/json"}
 
 
@@ -71,9 +73,23 @@ def _etudes(params: dict, brut: bool) -> list:
     return el
 
 
+def chercher_article(pmid: str, brut: bool = False) -> None:
+    """Toutes les études d'un article (numéro PubMed), ex. 32888494 (Vuckovic 2020, formule sanguine)."""
+    lignes = []
+    for e in _etudes({"pubmed_id": pmid}, brut):
+        complet = {True: "OUI", False: "non", None: "?"}[_a_stats_completes(e)]
+        lignes.append(f"{_champ(e, 'accession_id', 'accessionId')}\tstats complètes: {complet}\t"
+                      f"{_champ(e, 'disease_trait', 'reported_trait')[:60]}\t"
+                      f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:70]}")
+    print("\n".join(sorted(lignes)) or "Aucune étude trouvée pour cet article.")
+
+
 def chercher(texte: str, brut: bool = False) -> None:
     """Études d'un trait, celles avec statistiques complètes d'abord.
-    Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié)."""
+    Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié).
+    Un nombre seul (ex. 32888494) est pris comme numéro PubMed d'un article."""
+    if texte.strip().isdigit():
+        return chercher_article(texte.strip(), brut)
     url_t = f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 5}, quote_via=urllib.parse.quote)}"
     d_t = _json(url_t)
     traits = _elements(d_t)
