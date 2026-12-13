@@ -27,6 +27,18 @@ et la page affiche les images des figures citées.
 Les deux classements sont fusionnés (Reciprocal Rank Fusion). Le modèle est téléchargé une seule fois au
 premier lancement (il faut internet), et les vecteurs sont gardés dans `~/immuno-data/.vecteurs/`.
 
+**Sur la carte graphique (NVIDIA).** Si PyTorch avec CUDA est installé, l'appli prend automatiquement un
+modèle plus grand et multilingue, `BAAI/bge-m3` (environ 2,3 Go, chargé en demi-précision : environ 1,2 Go
+de mémoire sur la carte). Installation, une seule fois (environ 3 Go à télécharger) :
+
+```bash
+pip install -r rag/requirements-gpu.txt
+```
+
+Au lancement suivant, les vecteurs sont recalculés avec ce modèle (une à quelques minutes la première fois,
+puis gardés en cache). La barre de gauche indique le modèle utilisé. Si la carte n'est pas disponible ou si le
+chargement échoue, l'appli reprend le petit modèle sur le processeur et l'indique par un avertissement.
+
 **Résumé de chapitre.** La recherche ne retrouve que quelques passages : elle ne suffit pas pour résumer
 un chapitre entier. L'onglet « Chapter summary » envoie donc le chapitre complet (texte et légendes,
 sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût estimé (environ 20 centimes

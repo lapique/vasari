@@ -1,8 +1,9 @@
 """Recherche vectorielle (« par le sens »), en plus de BM25 (« par les mots »).
 
-Modèle d'embedding local et gratuit : BAAI/bge-small-en-v1.5 (anglais, 67 Mo, 384 dimensions),
-via la bibliothèque fastembed (pas besoin de PyTorch). Le modèle est téléchargé une seule fois
-au premier lancement, puis tout tourne sur le PC : aucun coût.
+Deux modèles d'embedding locaux et gratuits (téléchargés une seule fois, puis tout tourne sur le PC) :
+- avec une carte NVIDIA (PyTorch CUDA + sentence-transformers installés) : BAAI/bge-m3
+  (multilingue, 1024 dimensions, ~2,3 Go), plus précis ;
+- sinon : BAAI/bge-small-en-v1.5 (anglais, 67 Mo, 384 dimensions) via fastembed, sur le processeur.
 
 Les vecteurs des morceaux sont calculés une fois puis gardés sur le disque
 (dossier .vecteurs/ dans le dossier des données) pour que les lancements suivants soient rapides.
@@ -11,6 +12,7 @@ Les vecteurs des morceaux sont calculés une fois puis gardés sur le disque
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
 from pathlib import Path
 
 try:
@@ -20,43 +22,110 @@ except ImportError:  # numpy vient avec fastembed ; sans lui, BM25 seul
 
 from recherche import Morceau
 
-MODELE_EMBEDDING = "BAAI/bge-small-en-v1.5"
+MODELE_EMBEDDING = "BAAI/bge-small-en-v1.5"   # petit modèle, sur le processeur (fastembed)
+MODELE_GPU = "BAAI/bge-m3"                    # grand modèle multilingue, sur la carte graphique
 
 
-def disponible() -> bool:
+def gpu_disponible() -> bool:
+    """Vrai si PyTorch voit une carte NVIDIA et que sentence-transformers est installé."""
+    try:
+        import torch
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        return False
+    return bool(torch.cuda.is_available())
+
+
+def nom_gpu() -> str:
+    import torch
+    return torch.cuda.get_device_name(0)
+
+
+def fastembed_disponible() -> bool:
     try:
         from fastembed import TextEmbedding  # noqa: F401
     except ImportError:
         return False
-    return np is not None
+    return True
+
+
+def disponible() -> bool:
+    return np is not None and (fastembed_disponible() or gpu_disponible())
+
+
+@lru_cache(maxsize=None)
+def _modele_fastembed(nom: str):
+    from fastembed import TextEmbedding
+    return TextEmbedding(nom)
+
+
+@lru_cache(maxsize=None)
+def _modele_gpu(nom: str):
+    """Chargé une seule fois (même objet pour les chapitres et le glossaire), en demi-précision
+    pour prendre moins de mémoire sur la carte (environ 1,2 Go pour BGE-M3)."""
+    from sentence_transformers import SentenceTransformer
+    m = SentenceTransformer(nom, device="cuda").half()
+    m.max_seq_length = 1024   # nos morceaux font ~300 mots : inutile d'aller jusqu'à 8192
+    return m
 
 
 class IndexVectoriel:
-    def __init__(self, morceaux: list[Morceau], dossier_cache: str | Path | None = None,
-                 modele: str = MODELE_EMBEDDING):
-        from fastembed import TextEmbedding
+    """Index « par le sens ». Par défaut : BGE-M3 sur la carte graphique si elle est disponible,
+    sinon (ou si son chargement échoue) le petit modèle bge-small sur le processeur.
+    Après création : `self.modele_nom` = modèle utilisé, `self.sur_gpu`, `self.repli` = raison du repli."""
 
+    def __init__(self, morceaux: list[Morceau], dossier_cache: str | Path | None = None,
+                 modele: str | None = None):
         self.morceaux = morceaux
-        self.modele = TextEmbedding(modele)
+        self.repli = None
         textes = [f"{m.section}\n{m.texte}" for m in morceaux]
-        cle = hashlib.sha256((modele + "\0" + "\0".join(textes)).encode()).hexdigest()[:16]
+        essais = [modele] if modele else ([MODELE_GPU] if gpu_disponible() else []) + [MODELE_EMBEDDING]
+        for i, nom in enumerate(essais):
+            try:
+                self._preparer(nom, textes, dossier_cache)
+                return
+            except Exception as e:
+                if i == len(essais) - 1:
+                    raise
+                self.repli = f"{nom} : {e}"
+
+    def _preparer(self, nom: str, textes: list[str], dossier_cache) -> None:
+        self.modele_nom = nom
+        self.sur_gpu = nom == MODELE_GPU
+        cle = hashlib.sha256((nom + "\0" + "\0".join(textes)).encode()).hexdigest()[:16]
         cache = Path(dossier_cache).expanduser() / ".vecteurs" / f"{cle}.npy" if dossier_cache else None
+        # Le modèle est chargé même si les vecteurs sont en cache : il sert aussi pour les questions.
+        if self.sur_gpu:
+            self.modele = _modele_gpu(nom)
+        else:
+            self.modele = _modele_fastembed(nom)
         if cache and cache.exists():
             self.vecteurs = np.load(cache)
+            return
+        if self.sur_gpu:
+            v = self.modele.encode_document(textes, batch_size=16, convert_to_numpy=True)
         else:
-            self.vecteurs = self._normaliser(np.array(list(self.modele.passage_embed(textes))))
-            if cache:
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                np.save(cache, self.vecteurs)
+            v = np.array(list(self.modele.passage_embed(textes)))
+        self.vecteurs = self._normaliser(np.asarray(v, dtype=np.float32))
+        if cache:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            np.save(cache, self.vecteurs)
 
     @staticmethod
     def _normaliser(v: np.ndarray) -> np.ndarray:
         return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
+    def _vecteur_requete(self, requete: str) -> np.ndarray:
+        if self.sur_gpu:
+            # BGE-M3 n'a pas besoin de préfixe pour les questions, et comprend le français.
+            v = self.modele.encode_query([requete], convert_to_numpy=True)[0]
+        else:
+            v = np.array(list(self.modele.query_embed([requete])))[0]
+        return self._normaliser(np.asarray(v, dtype=np.float32))
+
     def chercher(self, requete: str, k: int = 8) -> list[tuple[Morceau, float]]:
         """Les k morceaux les plus proches de la requête (similarité cosinus)."""
-        q = self._normaliser(np.array(list(self.modele.query_embed([requete])))[0])
-        scores = self.vecteurs @ q
+        scores = self.vecteurs @ self._vecteur_requete(requete)
         ordre = np.argsort(-scores)[:k]
         return [(self.morceaux[i], float(scores[i])) for i in ordre]
 

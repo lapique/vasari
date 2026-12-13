@@ -20,7 +20,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
-from vecteurs import disponible as vecteurs_disponibles
+from vecteurs import disponible as vecteurs_disponibles, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
@@ -70,11 +70,15 @@ TEXTES = {
         "suivi": "Pour aller plus loin",
         "vecteurs": "Recherche aussi par le sens (vecteurs)",
         "vecteurs_aide": "En plus de la recherche par mots-clés (BM25), compare le sens de la question "
-                         "et des passages avec un petit modèle installé sur ce PC (gratuit).",
+                         "et des passages avec un modèle installé sur ce PC (gratuit) : BGE-M3 sur la carte graphique "
+                         "si elle est disponible, sinon un petit modèle sur le processeur.",
         "vecteurs_absent": "Recherche par le sens indisponible : installez-la avec "
                            "« pip install -r rag/requirements.txt ».",
         "vecteurs_calcul": "Calcul des vecteurs (une seule fois, peut prendre une minute)…",
         "vecteurs_erreur": "Recherche par le sens indisponible ({e}). Recherche par mots-clés seulement.",
+        "vecteurs_gpu": "Recherche par le sens : {m} sur la carte graphique ({g}).",
+        "vecteurs_cpu": "Recherche par le sens : {m} sur le processeur.",
+        "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
@@ -139,11 +143,15 @@ TEXTES = {
         "suivi": "Go further",
         "vecteurs": "Also search by meaning (vectors)",
         "vecteurs_aide": "On top of keyword search (BM25), compares the meaning of the question "
-                         "and the passages with a small model installed on this PC (free).",
+                         "and the passages with a model installed on this PC (free): BGE-M3 on the graphics card "
+                         "when available, otherwise a small model on the CPU.",
         "vecteurs_absent": "Search by meaning unavailable: install it with "
                            "\"pip install -r rag/requirements.txt\".",
         "vecteurs_calcul": "Computing vectors (only once, may take a minute)…",
         "vecteurs_erreur": "Search by meaning unavailable ({e}). Keyword search only.",
+        "vecteurs_gpu": "Search by meaning: {m} on the graphics card ({g}).",
+        "vecteurs_cpu": "Search by meaning: {m} on the CPU.",
+        "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
@@ -263,6 +271,12 @@ if avec_vecteurs:
     if erreur:
         st.warning(T["vecteurs_erreur"].format(e=erreur))
         vect = vect_glossaire = None
+    else:
+        if vect.repli:
+            st.warning(T["vecteurs_repli"].format(e=vect.repli))
+        with st.sidebar:
+            st.caption(T["vecteurs_gpu"].format(m=vect.modele_nom, g=nom_gpu()) if vect.sur_gpu
+                       else T["vecteurs_cpu"].format(m=vect.modele_nom))
 
 nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
