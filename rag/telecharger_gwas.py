@@ -45,24 +45,42 @@ def _champ(e: dict, *noms) -> str:
     return ""
 
 
-def chercher(texte: str) -> None:
-    """Études avec statistiques complètes pour un trait (libellé EFO trouvé automatiquement)."""
+def _a_stats_completes(e: dict) -> bool | None:
+    """Vrai/faux si un champ de l'étude dit si les statistiques complètes existent, None sinon."""
+    for k, v in e.items():
+        n = k.lower().replace("_", "")
+        if ("fullpvalue" in n or "fullsummary" in n or "summarystat" in n) and isinstance(v, (bool, str)):
+            return v is True or str(v).lower() in ("true", "yes", "1")
+    return None
+
+
+def chercher(texte: str, brut: bool = False) -> None:
+    """Études d'un trait (libellé EFO trouvé automatiquement), celles avec statistiques complètes d'abord."""
     traits = _elements(_json(f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 5})}"))
-    libelles = [_champ(t, "trait", "efo_trait", "label") for t in traits] or [texte]
-    print("Traits EFO trouvés :", ", ".join(l for l in libelles if l))
-    vus = set()
-    for lib in [l for l in libelles if l][:3]:
-        q = urllib.parse.urlencode({"efo_trait": lib, "full_pvalue_set": "true", "size": 25})
-        for e in _elements(_json(f"{API}/studies?{q}")):
+    libelles = [l for l in (_champ(t, "trait", "efo_trait", "label") for t in traits) if l] or [texte]
+    print("Traits EFO trouvés :", ", ".join(libelles))
+    lignes, vus = [], set()
+    for lib in libelles[:3]:
+        url = f"{API}/studies?{urllib.parse.urlencode({'efo_trait': lib, 'size': 200})}"
+        d = _json(url)
+        if brut:
+            print("URL :", url)
+            print(json.dumps(d, indent=1)[:3000])
+        for e in _elements(d):
             acc = _champ(e, "accession_id", "accessionId")
             if not acc or acc in vus:
                 continue
             vus.add(acc)
-            print(f"{acc}\t{_champ(e, 'disease_trait', 'reported_trait')[:60]}\t"
-                  f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:70]}\t"
-                  f"{_champ(e, 'first_author', 'author')} {_champ(e, 'publication_date', 'pubmed_id')}")
-    if not vus:
-        print("Aucune étude avec statistiques complètes trouvée.")
+            complet = _a_stats_completes(e)
+            marque = {True: "OUI", False: "non", None: "?"}[complet]
+            lignes.append((complet is not True, f"{acc}\tstats complètes: {marque}\t"
+                           f"{_champ(e, 'disease_trait', 'reported_trait')[:50]}\t"
+                           f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:60]}\t"
+                           f"{_champ(e, 'first_author', 'author')} {_champ(e, 'publication_date', 'pubmed_id')}"))
+    if not lignes:
+        print("Aucune étude trouvée. Relancez avec --brut et envoyez la sortie à Claude.")
+    for _, l in sorted(lignes, key=lambda x: x[0])[:40]:
+        print(l)
 
 
 def dossier_ftp(acc: str) -> str:
@@ -117,9 +135,10 @@ def main() -> None:
     p.add_argument("action", choices=["chercher", "telecharger"])
     p.add_argument("quoi", help="trait (pour chercher) ou accession GCST… (pour télécharger)")
     p.add_argument("--dossier", default="~/immuno-data/gwas-sumstats")
+    p.add_argument("--brut", action="store_true", help="affiche la réponse brute de l'API (pour déboguer)")
     a = p.parse_args()
     if a.action == "chercher":
-        chercher(a.quoi)
+        chercher(a.quoi, a.brut)
     else:
         telecharger(a.quoi, Path(a.dossier).expanduser())
 
