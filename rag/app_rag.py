@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import anthropic
@@ -16,9 +18,10 @@ import streamlit as st
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import TITRE_DEFAUT, client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
+from claude_rag import (TITRE_DEFAUT, client, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
+                        repondre, requete_anglaise, rechercher, resumer_chapitre)
 from vecteurs import disponible as vecteurs_disponibles
-from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre  # noqa: E402
+from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
@@ -75,6 +78,18 @@ TEXTES = {
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
+        "onglet_resume": "Résumé de chapitre",
+        "resume_intro": "Le chapitre entier (texte et légendes, sans les images) est envoyé à Claude, "
+                        "qui en fait un résumé complet. Le résumé est enregistré : le relire ensuite est gratuit.",
+        "resume_choix": "Chapitre à résumer",
+        "resume_estimation": "Environ {mots} mots, soit à peu près {tokens} tokens envoyés. "
+                             "Coût estimé : **{cout} $** (≈ {cents} centimes).",
+        "resume_bouton": "Résumer ce chapitre",
+        "resume_refaire": "Refaire le résumé (payant)",
+        "resume_en_cours": "Claude lit le chapitre…",
+        "resume_cout": "Coût réel : {entree} tokens envoyés + {sortie} tokens écrits = **{cout} $** "
+                       "(≈ {cents} centimes).",
+        "resume_enregistre": "Résumé enregistré le {date} (coût d'origine : {cout} $). Le relire est gratuit.",
         "onglet_glossaire": "Glossaire",
         "chercher_terme": "Chercher un terme (ou un mot de la définition)",
         "nb_termes": "{n} entrées affichées sur {total}.",
@@ -132,6 +147,18 @@ TEXTES = {
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
+        "onglet_resume": "Chapter summary",
+        "resume_intro": "The whole chapter (text and legends, without images) is sent to Claude, "
+                        "which writes a full summary. The summary is saved, so reading it again is free.",
+        "resume_choix": "Chapter to summarize",
+        "resume_estimation": "About {mots} words, i.e. roughly {tokens} tokens sent. "
+                             "Estimated cost: **${cout}** (≈ {cents} cents).",
+        "resume_bouton": "Summarize this chapter",
+        "resume_refaire": "Summarize again (paid)",
+        "resume_en_cours": "Claude is reading the chapter…",
+        "resume_cout": "Actual cost: {entree} tokens sent + {sortie} tokens written = **${cout}** "
+                       "(≈ {cents} cents).",
+        "resume_enregistre": "Summary saved on {date} (original cost: ${cout}). Reading it again is free.",
         "onglet_glossaire": "Glossary",
         "chercher_terme": "Search a term (or a word in the definition)",
         "nb_termes": "Showing {n} of {total} entries.",
@@ -242,7 +269,55 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 
-tab_q, tab_g = st.tabs([T["onglet_question"], T["onglet_glossaire"]])
+tab_q, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_resume"], T["onglet_glossaire"]])
+
+# Onglet Résumé : le chapitre entier est envoyé à Claude (pas de recherche BM25/vecteurs).
+# Le résumé est enregistré dans <dossier>/.resumes/ : le relire ensuite ne coûte rien.
+with tab_r:
+    st.caption(T["resume_intro"])
+    chap = st.selectbox(T["resume_choix"], list(disponibles), format_func=lambda n: f"{T['chapitre']} {n}")
+    texte_chap = texte_complet_chapitre(disponibles[chap])
+    fichier_resume = (Path(dossier).expanduser() / ".resumes"
+                      / f"chapitre{chap}-{'en' if langue == 'English' else 'fr'}.json")
+    deja = json.loads(fichier_resume.read_text(encoding="utf-8")) if fichier_resume.exists() else None
+
+    def montant(dollars: float) -> tuple[str, str]:
+        d = f"{dollars:.2f}"
+        return (d if langue == "English" else d.replace(".", ",")), f"{dollars * 100:.0f}"
+
+    tokens_estimes, cout_estime = estimer_cout(texte_chap)
+    d, c = montant(cout_estime)
+    st.markdown(T["resume_estimation"].format(mots=f"{len(texte_chap.split()):,}".replace(",", " "),
+                                              tokens=f"{tokens_estimes:,}".replace(",", " "), cout=d, cents=c))
+    if st.button(T["resume_refaire"] if deja else T["resume_bouton"], type="secondary" if deja else "primary"):
+        cl = client(cle or None)
+        usage: dict = {}
+        try:
+            with st.spinner(T["resume_en_cours"]):
+                resume = st.write_stream(resumer_chapitre(cl, str(chap), texte_chap, langue, titre, usage))
+        except anthropic.AuthenticationError:
+            st.error(T["err_cle"])
+            st.stop()
+        except anthropic.APIConnectionError:
+            st.error(T["err_connexion"])
+            st.stop()
+        except anthropic.APIStatusError as e:
+            st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+            st.stop()
+        except TypeError:
+            st.error(T["err_sans_cle"])
+            st.stop()
+        reel = cout(usage.get("entree", 0), usage.get("sortie", 0))
+        d, c = montant(reel)
+        st.success(T["resume_cout"].format(entree=f"{usage.get('entree', 0):,}".replace(",", " "),
+                                           sortie=f"{usage.get('sortie', 0):,}".replace(",", " "), cout=d, cents=c))
+        fichier_resume.parent.mkdir(parents=True, exist_ok=True)
+        fichier_resume.write_text(json.dumps({
+            "resume": resume, "entree": usage.get("entree", 0), "sortie": usage.get("sortie", 0),
+            "cout": reel, "date": time.strftime("%d/%m/%Y %H:%M")}, ensure_ascii=False), encoding="utf-8")
+    elif deja:
+        st.info(T["resume_enregistre"].format(date=deja["date"], cout=montant(deja["cout"])[0]))
+        st.markdown(deja["resume"])
 
 # Onglet Glossaire : consultation directe, sans appel à Claude (donc sans coût).
 with tab_g:

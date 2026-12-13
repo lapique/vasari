@@ -27,6 +27,12 @@ et la page affiche les images des figures citées.
 Les deux classements sont fusionnés (Reciprocal Rank Fusion). Le modèle est téléchargé une seule fois au
 premier lancement (il faut internet), et les vecteurs sont gardés dans `~/immuno-data/.vecteurs/`.
 
+**Résumé de chapitre.** La recherche ne retrouve que quelques passages : elle ne suffit pas pour résumer
+un chapitre entier. L'onglet « Chapter summary » envoie donc le chapitre complet (texte et légendes,
+sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût estimé (environ 20 centimes
+avec Opus) est affiché avant le clic, et le coût réel après. Le résumé est enregistré dans
+`~/immuno-data/.resumes/` (un fichier par chapitre et par langue) : le relire ensuite est gratuit.
+
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
