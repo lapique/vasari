@@ -2,6 +2,7 @@
 
 Exemples :
     python rag/telecharger_gwas.py chercher "Crohn's disease"
+    python rag/telecharger_gwas.py chercher 32888494        (toutes les études d'un article PubMed)
     python rag/telecharger_gwas.py telecharger GCST004132
 
 Les fichiers vont dans ~/immuno-data/gwas-sumstats/ (réglable avec --dossier).
@@ -18,7 +19,8 @@ import urllib.request
 from pathlib import Path
 
 API = "https://www.ebi.ac.uk/gwas/rest/api/v2"
-FTP = "https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics"
+# En http : chez Francis, le https de ftp.ebi.ac.uk refuse parfois les connexions.
+FTP = "http://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics"
 ENTETE = {"User-Agent": "vasari-rag/1.0", "Accept": "application/json"}
 
 
@@ -71,9 +73,23 @@ def _etudes(params: dict, brut: bool) -> list:
     return el
 
 
+def chercher_article(pmid: str, brut: bool = False) -> None:
+    """Toutes les études d'un article (numéro PubMed), ex. 32888494 (Vuckovic 2020, formule sanguine)."""
+    lignes = []
+    for e in _etudes({"pubmed_id": pmid}, brut):
+        complet = {True: "OUI", False: "non", None: "?"}[_a_stats_completes(e)]
+        lignes.append(f"{_champ(e, 'accession_id', 'accessionId')}\tstats complètes: {complet}\t"
+                      f"{_champ(e, 'disease_trait', 'reported_trait')[:60]}\t"
+                      f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:70]}")
+    print("\n".join(sorted(lignes)) or "Aucune étude trouvée pour cet article.")
+
+
 def chercher(texte: str, brut: bool = False) -> None:
     """Études d'un trait, celles avec statistiques complètes d'abord.
-    Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié)."""
+    Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié).
+    Un nombre seul (ex. 32888494) est pris comme numéro PubMed d'un article."""
+    if texte.strip().isdigit():
+        return chercher_article(texte.strip(), brut)
     url_t = f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 5}, quote_via=urllib.parse.quote)}"
     d_t = _json(url_t)
     traits = _elements(d_t)
@@ -124,30 +140,56 @@ def dossier_ftp(acc: str) -> str:
 
 
 def _liens(url: str) -> list[str]:
-    req = urllib.request.Request(url + "/", headers={"User-Agent": "vasari-rag/1.0"})
+    """Noms des fichiers et dossiers listés dans une page de dossier FTP (en HTTPS)."""
+    req = urllib.request.Request(url.rstrip("/") + "/", headers={"User-Agent": "vasari-rag/1.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
         page = r.read().decode("utf-8", errors="replace")
-    return [h for h in re.findall(r'href="([^"?/][^"]*)"', page)]
+    noms = []
+    for h in re.findall(r'href="([^"?]+)"', page):
+        nom = h.rstrip("/").split("/")[-1] + ("/" if h.endswith("/") else "")
+        if nom and not nom.startswith(".") and nom not in noms and not url.rstrip("/").endswith(nom.rstrip("/")):
+            noms.append(nom)
+    return noms
+
+
+def _choisir(noms: list[str]) -> list[str]:
+    """Le fichier de statistiques : .h.tsv.gz (harmonisé) en priorité, sinon un .tsv.gz GRCh38."""
+    for test in (lambda n: n.endswith((".h.tsv.gz", ".h.tsv")),
+                 lambda n: n.endswith(".tsv.gz") and "38" in n,
+                 lambda n: n.endswith((".tsv.gz", ".txt.gz", ".tsv"))):
+        choix = [n for n in noms if test(n)]
+        if choix:
+            return choix[:1]
+    return []
 
 
 def telecharger(acc: str, dossier: Path) -> None:
     base = dossier_ftp(acc)
     try:
-        fichiers = [f for f in _liens(base + "/harmonised") if f.endswith((".h.tsv.gz", ".h.tsv"))]
-        base += "/harmonised"
+        noms_h = _liens(base + "/harmonised")
     except Exception:
-        fichiers = []
-    if not fichiers:
-        print("Pas de fichier harmonisé ; fichiers disponibles :")
-        for f in _liens(base):
-            print("  ", base + "/" + f)
-        return
+        noms_h = []
+    fichiers = _choisir(noms_h)
+    if fichiers:
+        base += "/harmonised"
+    else:
+        noms = _liens(base)
+        fichiers = _choisir(noms)
+        if not fichiers:
+            print("Aucun fichier de statistiques reconnu. Contenu du dossier :")
+            for f in noms + ["harmonised/" + n for n in noms_h]:
+                print("  ", base + "/" + f)
+            return
     dossier.mkdir(parents=True, exist_ok=True)
     for f in fichiers:
         cible = dossier / f
+        if cible.exists():
+            print(f"Déjà téléchargé : {cible}")
+            continue
         print(f"Téléchargement de {base}/{f}\n  → {cible}")
+        partiel = cible.with_name(cible.name + ".partiel")
         req = urllib.request.Request(f"{base}/{f}", headers={"User-Agent": "vasari-rag/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(cible, "wb") as sortie:
+        with urllib.request.urlopen(req, timeout=120) as r, open(partiel, "wb") as sortie:
             total = int(r.headers.get("Content-Length") or 0)
             lu = 0
             while bloc := r.read(1 << 20):
@@ -155,6 +197,7 @@ def telecharger(acc: str, dossier: Path) -> None:
                 lu += len(bloc)
                 if total:
                     print(f"\r  {lu / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True)
+        partiel.rename(cible)
         print("\n  terminé.")
 
 
