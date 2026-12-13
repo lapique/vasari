@@ -85,7 +85,9 @@ unzip -q coloc_100kb.zip
 ```
 
 La première ouverture de l'onglet lit tous les fichiers (une seule fois) et garde les
-colocalisations probables (PP.H4 ≥ 0,5) dans `~/immuno-data/.tenk10k/colocalisations.csv`.
+colocalisations probables (PP.H4 ≥ 0,5) dans `~/immuno-data/.tenk10k/colocalisations-v2.csv`
+(quelques minutes pour les 40 000 fichiers). Les gènes ENSG… sont traduits en symboles avec la
+table de l'HGNC, téléchargée une fois (17 Mo).
 Code : `rag/tenk10k.py`. Données : Zenodo 17474113, licence CC-BY 4.0.
 
 ## Les données (ne sont pas dans le dépôt)

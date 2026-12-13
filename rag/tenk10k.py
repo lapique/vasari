@@ -3,7 +3,10 @@
 Données : Zenodo 17474113, fichier coloc_100kb.zip (626 Mo, licence CC-BY 4.0),
 à décompresser dans ~/immuno-data/tenk10k/. Organisation annoncée : par trait, type cellulaire
 et chromosome. Le code devine les colonnes (PP.H4, gène) et lit le trait et le type cellulaire
-dans les colonnes du fichier si elles existent, sinon dans le chemin (trait/type_cellulaire/…).
+dans les colonnes du fichier si elles existent, sinon dans le chemin :
+…/coloc_100kb/<catégorie, ex. DiseaseTraits>/<trait>/<type cellulaire>/chrN.csv
+Les gènes sont des identifiants Ensembl (ENSG…) : ils sont traduits en symboles (IL7R…) avec la
+table publique de l'HGNC, téléchargée une fois (17 Mo) et gardée en petit fichier dans le cache.
 
 La première lecture parcourt tous les fichiers (quelques minutes, une seule fois) et garde
 les colocalisations probables (PP.H4 ≥ 0,5) dans ~/immuno-data/.tenk10k/colocalisations.csv.
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import gzip
 import re
+import urllib.request
 from pathlib import Path
 
 import pandas as pd
@@ -22,12 +26,31 @@ SEUIL_DEFAUT = 0.8     # seuil habituel d'une colocalisation « forte »
 EXTENSIONS = (".tsv", ".csv", ".txt", ".tsv.gz", ".csv.gz", ".txt.gz")
 
 
+URL_HGNC = "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt"
+
+
+def symboles(racine: str | Path) -> dict[str, str]:
+    """Table ENSG… → symbole HGNC (vide si le téléchargement échoue)."""
+    petit = fichier_cache(racine).parent / "ensg_symbole.tsv"
+    if not petit.exists():
+        try:
+            petit.parent.mkdir(parents=True, exist_ok=True)
+            req = urllib.request.Request(URL_HGNC, headers={"User-Agent": "vasari-rag/1.0"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                hgnc = pd.read_csv(r, sep="\t", usecols=["symbol", "ensembl_gene_id"], dtype=str)
+            hgnc.dropna().to_csv(petit, sep="\t", index=False)
+        except Exception:
+            return {}
+    t = pd.read_csv(petit, sep="\t", dtype=str)
+    return dict(zip(t["ensembl_gene_id"], t["symbol"]))
+
+
 def dossier_donnees(racine: str | Path) -> Path:
     return Path(racine).expanduser() / "tenk10k"
 
 
 def fichier_cache(racine: str | Path) -> Path:
-    return Path(racine).expanduser() / ".tenk10k" / "colocalisations.csv"
+    return Path(racine).expanduser() / ".tenk10k" / "colocalisations-v2.csv"
 
 
 def disponible(racine: str | Path) -> bool:
@@ -73,20 +96,22 @@ def lire_un_fichier(f: Path, dossier: Path) -> pd.DataFrame:
     c_gene = _colonne(cols, MOTIFS_GENE)
     if c_h4 is None or c_gene is None:
         return pd.DataFrame()
+    df = df[pd.to_numeric(df[c_h4], errors="coerce") >= SEUIL_GARDE]
+    # Chemin …/<catégorie>/<trait>/<type cellulaire>/chrN.csv : on part de la fin,
+    # car le zip contient une longue arborescence avant (directflow/…/coloc_100kb/).
     parties = f.relative_to(dossier).parts[:-1]
-    # Le zip contient souvent un dossier racine (ex. coloc_100kb/) : on le saute.
-    if parties and parties[0].lower().startswith("coloc"):
-        parties = parties[1:]
     c_trait = _colonne(cols, MOTIFS_TRAIT)
     c_cell = _colonne(cols, MOTIFS_CELLULE)
+    c_snp = _colonne(cols, [r"topsnp", r"leadsnp", r"snp"])
     res = pd.DataFrame({
-        "gene": df[c_gene].astype(str),
+        "gene": df[c_gene].astype(str).str.split(".").str[0],
         "pp_h4": pd.to_numeric(df[c_h4], errors="coerce"),
-        "trait": df[c_trait].astype(str) if c_trait else (parties[0] if parties else f.stem),
-        "cell_type": df[c_cell].astype(str) if c_cell else (parties[1] if len(parties) > 1 else "?"),
+        "trait": df[c_trait].astype(str) if c_trait else (parties[-2] if len(parties) >= 2 else f.stem),
+        "cell_type": df[c_cell].astype(str) if c_cell else (parties[-1] if parties else "?"),
+        "category": parties[-3] if len(parties) >= 3 else "",
+        "top_snp": df[c_snp].astype(str) if c_snp else "",
     })
-    res["fichier"] = str(f.relative_to(dossier))
-    return res[res["pp_h4"] >= SEUIL_GARDE]
+    return res
 
 
 def charger(racine: str | Path, progression=None) -> pd.DataFrame:
@@ -106,7 +131,9 @@ def charger(racine: str | Path, progression=None) -> pd.DataFrame:
         if progression:
             progression(i + 1, len(fichiers))
     df = (pd.concat(morceaux, ignore_index=True) if morceaux
-          else pd.DataFrame(columns=["gene", "pp_h4", "trait", "cell_type", "fichier"]))
+          else pd.DataFrame(columns=["gene", "pp_h4", "trait", "cell_type", "category", "top_snp"]))
+    noms = symboles(racine)
+    df.insert(0, "symbol", df["gene"].map(noms).fillna(df["gene"]) if noms else df["gene"])
     # Un même gène peut apparaître plusieurs fois (plusieurs chromosomes/variants) : on garde le meilleur.
     df = (df.sort_values("pp_h4", ascending=False)
             .drop_duplicates(["trait", "cell_type", "gene"])
@@ -129,10 +156,9 @@ def classement_traits(df: pd.DataFrame, seuil: float = SEUIL_DEFAUT) -> pd.DataF
     if forts.empty:
         return pd.DataFrame(columns=["trait", "n_genes", "n_cell_types", "top_cell_types"])
     par_cell = forts.groupby(["trait", "cell_type"]).size().rename("n").reset_index()
-    top = (par_cell.sort_values("n", ascending=False).groupby("trait")
-           .apply(lambda g: ", ".join(f"{c} ({n})" for c, n in zip(g["cell_type"][:3], g["n"][:3])),
-                  include_groups=False)
-           .rename("top_cell_types"))
+    par_cell["texte"] = par_cell["cell_type"] + " (" + par_cell["n"].astype(str) + ")"
+    top = (par_cell.sort_values("n", ascending=False).groupby("trait").head(3)
+           .groupby("trait", sort=False)["texte"].agg(", ".join).rename("top_cell_types"))
     res = forts.groupby("trait").agg(n_genes=("gene", "nunique"), n_cell_types=("cell_type", "nunique"))
     return res.join(top).sort_values("n_genes", ascending=False).reset_index()
 
@@ -178,17 +204,17 @@ def executer(df: pd.DataFrame, entree: dict, max_lignes: int = 40) -> str:
     if cell:
         d = d[d["cell_type"].str.lower().str.contains(cell, regex=False)]
     if gene:
-        d = d[d["gene"].str.lower() == gene]
+        d = d[(d["gene"].str.lower() == gene) | (d["symbol"].str.lower() == gene)]
     if d.empty:
         noms = ", ".join(sorted(df["trait"].unique())[:120])
         return f"No colocalisation found with PP.H4 >= {seuil}. Available traits: {noms}"
     if gene or (trait and cell):
         lignes = d.sort_values("pp_h4", ascending=False).head(max_lignes)
         return (f"{len(d)} colocalisations (showing {len(lignes)}):\n"
-                + lignes[["trait", "cell_type", "gene", "pp_h4"]].round(3).to_csv(index=False))
+                + lignes[["trait", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]].round(3).to_csv(index=False))
     # Trait seul ou type cellulaire seul : résumé par type cellulaire / trait + meilleurs gènes.
     groupe = "cell_type" if trait else "trait"
     resume = (d.sort_values("pp_h4", ascending=False).groupby(groupe)
-              .agg(n_genes=("gene", "nunique"), top_genes=("gene", lambda g: ", ".join(list(g)[:8])))
+              .agg(n_genes=("gene", "nunique"), top_genes=("symbol", lambda g: ", ".join(list(g)[:8])))
               .sort_values("n_genes", ascending=False).head(max_lignes))
     return f"{len(d)} colocalisations, by {groupe}:\n" + resume.to_csv()

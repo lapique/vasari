@@ -426,7 +426,9 @@ def coloc_de(racine: str):
     if not tenk10k.disponible(racine):
         return None
     barre = st.progress(0.0, T["cel_lecture"])
-    df = tenk10k.charger(racine, lambda i, n: barre.progress(i / n, T["cel_lecture"] + f" {i}/{n}"))
+    # 40 000 petits fichiers : on ne met la barre à jour que tous les 200 fichiers.
+    df = tenk10k.charger(racine, lambda i, n: (i % 200 == 0 or i == n)
+                         and barre.progress(i / n, T["cel_lecture"] + f" {i}/{n}"))
     barre.empty()
     return df
 
@@ -461,8 +463,9 @@ with tab_cel:
             st.altair_chart(carte, use_container_width=True)
         gene = st.text_input(T["cel_gene"]).strip()
         if gene:
-            st.dataframe(coloc[(coloc["gene"].str.lower() == gene.lower()) & (coloc["pp_h4"] >= seuil)]
-                         .sort_values("pp_h4", ascending=False)[["trait", "cell_type", "gene", "pp_h4"]],
+            choix = (coloc["gene"].str.lower() == gene.lower()) | (coloc["symbol"].str.lower() == gene.lower())
+            st.dataframe(coloc[choix & (coloc["pp_h4"] >= seuil)].sort_values("pp_h4", ascending=False)
+                         [["trait", "category", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]],
                          hide_index=True, use_container_width=True)
         if st.button(T["cel_relire"]):
             tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
