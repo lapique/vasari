@@ -124,30 +124,56 @@ def dossier_ftp(acc: str) -> str:
 
 
 def _liens(url: str) -> list[str]:
-    req = urllib.request.Request(url + "/", headers={"User-Agent": "vasari-rag/1.0"})
+    """Noms des fichiers et dossiers listés dans une page de dossier FTP (en HTTPS)."""
+    req = urllib.request.Request(url.rstrip("/") + "/", headers={"User-Agent": "vasari-rag/1.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
         page = r.read().decode("utf-8", errors="replace")
-    return [h for h in re.findall(r'href="([^"?/][^"]*)"', page)]
+    noms = []
+    for h in re.findall(r'href="([^"?]+)"', page):
+        nom = h.rstrip("/").split("/")[-1] + ("/" if h.endswith("/") else "")
+        if nom and not nom.startswith(".") and nom not in noms and not url.rstrip("/").endswith(nom.rstrip("/")):
+            noms.append(nom)
+    return noms
+
+
+def _choisir(noms: list[str]) -> list[str]:
+    """Le fichier de statistiques : .h.tsv.gz (harmonisé) en priorité, sinon un .tsv.gz GRCh38."""
+    for test in (lambda n: n.endswith((".h.tsv.gz", ".h.tsv")),
+                 lambda n: n.endswith(".tsv.gz") and "38" in n,
+                 lambda n: n.endswith((".tsv.gz", ".txt.gz", ".tsv"))):
+        choix = [n for n in noms if test(n)]
+        if choix:
+            return choix[:1]
+    return []
 
 
 def telecharger(acc: str, dossier: Path) -> None:
     base = dossier_ftp(acc)
     try:
-        fichiers = [f for f in _liens(base + "/harmonised") if f.endswith((".h.tsv.gz", ".h.tsv"))]
-        base += "/harmonised"
+        noms_h = _liens(base + "/harmonised")
     except Exception:
-        fichiers = []
-    if not fichiers:
-        print("Pas de fichier harmonisé ; fichiers disponibles :")
-        for f in _liens(base):
-            print("  ", base + "/" + f)
-        return
+        noms_h = []
+    fichiers = _choisir(noms_h)
+    if fichiers:
+        base += "/harmonised"
+    else:
+        noms = _liens(base)
+        fichiers = _choisir(noms)
+        if not fichiers:
+            print("Aucun fichier de statistiques reconnu. Contenu du dossier :")
+            for f in noms + ["harmonised/" + n for n in noms_h]:
+                print("  ", base + "/" + f)
+            return
     dossier.mkdir(parents=True, exist_ok=True)
     for f in fichiers:
         cible = dossier / f
+        if cible.exists():
+            print(f"Déjà téléchargé : {cible}")
+            continue
         print(f"Téléchargement de {base}/{f}\n  → {cible}")
+        partiel = cible.with_name(cible.name + ".partiel")
         req = urllib.request.Request(f"{base}/{f}", headers={"User-Agent": "vasari-rag/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(cible, "wb") as sortie:
+        with urllib.request.urlopen(req, timeout=120) as r, open(partiel, "wb") as sortie:
             total = int(r.headers.get("Content-Length") or 0)
             lu = 0
             while bloc := r.read(1 << 20):
@@ -155,6 +181,7 @@ def telecharger(acc: str, dossier: Path) -> None:
                 lu += len(bloc)
                 if total:
                     print(f"\r  {lu / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True)
+        partiel.rename(cible)
         print("\n  terminé.")
 
 
