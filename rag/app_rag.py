@@ -486,7 +486,9 @@ with tab_smr:
         st.info(T["smr_aucune"].format(d=resultats_smr.dossier(dossier)))
     else:
         import altair as alt
-        nom_smr = st.selectbox(T["smr_choix"], noms_smr)
+        aide_smr = "\n\n".join(resultats_smr.description(dossier, n, langue) for n in noms_smr)
+        nom_smr = st.selectbox(T["smr_choix"], noms_smr, help=aide_smr)
+        st.caption(resultats_smr.description(dossier, nom_smr, langue))
         res_smr = resultats_smr.charger(dossier, nom_smr)
         retenus = resultats_smr.meilleurs(res_smr)
         compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])

@@ -206,6 +206,8 @@ def main() -> None:
     p.add_argument("--type", choices=["auto", "cc", "quant"], default="auto",
                    help="cc = maladie (cas/témoins), quant = mesure ; auto : cc si le GWAS donne des odds ratios")
     p.add_argument("--sortie", default="~/immuno-data/.smr")
+    p.add_argument("--description", default="",
+                   help="phrase affichée dans la bulle d'aide de l'appli, ex. \"taux d'IgA sérique (Liu 2019)\"")
     a = p.parse_args()
 
     zip_eqtl = Path(a.zip).expanduser()
@@ -225,6 +227,12 @@ def main() -> None:
     cellules = [c for c in a.cellules.split(",") if c] or types_cellulaires(zip_eqtl)
     dossier = Path(a.sortie).expanduser() / a.nom
     dossier.mkdir(parents=True, exist_ok=True)
+    import json
+    import re
+    acc = re.search(r"GCST\d+", Path(a.gwas).name)
+    (dossier / "description.json").write_text(json.dumps({
+        "gwas": str(Path(a.gwas).expanduser()), "accession": acc.group(0) if acc else "",
+        "type": type_trait, "description": a.description}, ensure_ascii=False, indent=1), encoding="utf-8")
     for i, c in enumerate(cellules, 1):
         fichier = dossier / f"{c}.csv"
         if fichier.exists():
