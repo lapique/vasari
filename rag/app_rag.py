@@ -82,6 +82,9 @@ TEXTES = {
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
+        "cout_question": "Coût de cette question : {entree} tokens envoyés + {sortie} tokens écrits = **{cout} $** "
+                         "(≈ {cents} centime(s)).",
+        "cout_traduction": "Coût de la traduction : **{cout} $** (≈ {cents} centime(s)).",
         "onglet_comparer": "Comparer les recherches",
         "comp_intro": "Pour juger si la recherche par le sens aide : les passages trouvés par chaque méthode, "
                       "côte à côte, avec leur rang. Claude n'écrit pas de réponse, c'est gratuit.",
@@ -171,6 +174,9 @@ TEXTES = {
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
+        "cout_question": "Cost of this question: {entree} tokens sent + {sortie} tokens written = **${cout}** "
+                         "(≈ {cents} cent(s)).",
+        "cout_traduction": "Translation cost: **${cout}** (≈ {cents} cent(s)).",
         "onglet_comparer": "Compare searches",
         "comp_intro": "To judge whether search by meaning helps: the passages found by each method, "
                       "side by side, with their rank. Claude writes no answer, so it is free.",
@@ -314,6 +320,23 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 
+def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
+    """Montant en dollars et en centimes, avec la virgule en français."""
+    d = f"{dollars:.{decimales}f}"
+    c = f"{dollars * 100:.1f}" if dollars < 0.01 else f"{dollars * 100:.0f}"
+    if langue != "English":
+        d, c = d.replace(".", ","), c.replace(".", ",")
+    return d, c
+
+
+def texte_cout(usage: dict) -> str:
+    """Ligne « Coût de cette question : … » à partir des tokens comptés."""
+    d, c = montant(cout(usage.get("entree", 0), usage.get("sortie", 0)), 3)
+    nombre = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
+    return T["cout_question"].format(entree=nombre(usage.get("entree", 0)),
+                                     sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
+
+
 tab_q, tab_c, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
                                      T["onglet_glossaire"]])
 
@@ -331,14 +354,21 @@ with tab_c:
             if traduire:
                 try:
                     with st.spinner(T["recherche"]):
-                        requete_c = requete_anglaise(client(cle or None), q_comp)
+                        usage_c: dict = {}
+                        requete_c = requete_anglaise(client(cle or None), q_comp, usage_c)
+                        d, c = montant(cout(usage_c.get("entree", 0), usage_c.get("sortie", 0)), 3)
+                        st.session_state["cout_comparaison"] = T["cout_traduction"].format(cout=d, cents=c)
                 except (anthropic.APIError, TypeError) as e:
                     st.error(T["err_api"].format(code=getattr(e, "status_code", "-"), msg=str(e)))
                     st.stop()
+            if not traduire:
+                st.session_state.pop("cout_comparaison", None)
             st.session_state["comparaison"] = (requete_c, comparer(index, vect, requete_c, k))
         if st.session_state.get("comparaison"):
             requete_c, res = st.session_state["comparaison"]
             st.caption(T["requete"].format(q=" · ".join(requete_c.splitlines())))
+            if st.session_state.get("cout_comparaison"):
+                st.caption(st.session_state["cout_comparaison"])
             ids_bm25 = {m.id for m in res["bm25"]}
             ids_sens = {m.id for m in res["vecteurs"]}
             st.markdown(T["comp_communs"].format(n=len(ids_bm25 & ids_sens), k=len(res["bm25"])))
@@ -364,10 +394,6 @@ with tab_r:
     fichier_resume = (Path(dossier).expanduser() / ".resumes"
                       / f"chapitre{chap}-{'en' if langue == 'English' else 'fr'}.json")
     deja = json.loads(fichier_resume.read_text(encoding="utf-8")) if fichier_resume.exists() else None
-
-    def montant(dollars: float) -> tuple[str, str]:
-        d = f"{dollars:.2f}"
-        return (d if langue == "English" else d.replace(".", ",")), f"{dollars * 100:.0f}"
 
     tokens_estimes, cout_estime = estimer_cout(texte_chap)
     d, c = montant(cout_estime)
@@ -444,7 +470,8 @@ with tab_q:
         cl = client(cle or None)
         try:
             with st.spinner(T["recherche"]):
-                requete = requete_anglaise(cl, question)
+                usage: dict = {}
+                requete = requete_anglaise(cl, question, usage)
                 trouves = rechercher(index, requete, k,
                                       index_glossaire if avec_glossaire else None,
                                       vect=vect, vect_glossaire=vect_glossaire)
@@ -452,7 +479,7 @@ with tab_q:
 
             st.subheader(T["reponse"])
             suivi: list[str] = []
-            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi))
+            reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()
@@ -466,7 +493,7 @@ with tab_q:
             st.error(T["err_sans_cle"])
             st.stop()
         # On garde la réponse : changer un réglage (ex. taille des figures) ne la fait pas disparaître.
-        resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi,
+        resultat = {"requete": requete, "trouves": trouves, "reponse": reponse, "suivi": suivi, "usage": usage,
                     "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
         st.session_state["resultat"] = resultat
     elif resultat:
@@ -476,6 +503,8 @@ with tab_q:
 
     if resultat:
         trouves, reponse = resultat["trouves"], resultat["reponse"]
+        if resultat.get("usage"):
+            st.caption(texte_cout(resultat["usage"]))
 
         # Questions de suivi proposées par Claude : un clic les pose directement.
         if resultat.get("suivi"):
