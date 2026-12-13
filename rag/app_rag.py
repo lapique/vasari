@@ -20,7 +20,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
-from vecteurs import disponible as vecteurs_disponibles, nom_gpu
+from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
@@ -77,6 +77,12 @@ TEXTES = {
         "vecteurs_calcul": "Calcul des vecteurs (une seule fois, peut prendre une minute)…",
         "vecteurs_erreur": "Recherche par le sens indisponible ({e}). Recherche par mots-clés seulement.",
         "vecteurs_gpu": "Recherche par le sens : {m} sur la carte graphique ({g}).",
+        "reranker": "Reclasser les passages (reranker)",
+        "reranker_aide": "Un modèle relit la question avec chacun des 40 premiers passages trouvés et les reclasse "
+                         "finement avant l'envoi à Claude. Gratuit, sur la carte graphique.",
+        "reranker_calcul": "Chargement du reranker (téléchargé une seule fois, environ 2,3 Go)…",
+        "reranker_erreur": "Reranker indisponible ({e}). Recherche sans reclassement.",
+        "comp_reranker": "Après reranker (utilisée pour les réponses)",
         "vecteurs_cpu": "Recherche par le sens : {m} sur le processeur.",
         "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
         "definitions": "Définitions utilisées (glossaire)",
@@ -169,6 +175,12 @@ TEXTES = {
         "vecteurs_calcul": "Computing vectors (only once, may take a minute)…",
         "vecteurs_erreur": "Search by meaning unavailable ({e}). Keyword search only.",
         "vecteurs_gpu": "Search by meaning: {m} on the graphics card ({g}).",
+        "reranker": "Re-rank passages (reranker)",
+        "reranker_aide": "A model reads the question together with each of the top 40 passages found and "
+                         "re-ranks them finely before sending them to Claude. Free, on the graphics card.",
+        "reranker_calcul": "Loading the reranker (downloaded only once, about 2.3 GB)…",
+        "reranker_erreur": "Reranker unavailable ({e}). Search without re-ranking.",
+        "comp_reranker": "After reranker (used for answers)",
         "vecteurs_cpu": "Search by meaning: {m} on the CPU.",
         "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
         "definitions": "Definitions used (glossary)",
@@ -264,6 +276,16 @@ def vecteurs_de(_index: Index, cle: tuple, dossier_cache: str):
 
 
 @st.cache_resource(show_spinner=False)
+def reranker_charge():
+    """Le reranker sur la carte graphique, ou le message d'erreur (gardé en cache aussi)."""
+    from vecteurs import Reranker
+    try:
+        return Reranker()
+    except Exception as e:
+        return str(e)
+
+
+@st.cache_resource(show_spinner=False)
 def glossaire_du(dossier: str) -> Index | None:
     entrees = charger_glossaire(dossier)
     return Index(entrees) if entrees else None
@@ -287,6 +309,7 @@ with st.sidebar:
     else:
         avec_vecteurs = False
         st.caption(T["vecteurs_absent"])
+    avec_reranker = gpu_disponible() and st.checkbox(T["reranker"], value=True, help=T["reranker_aide"])
     cle = st.text_input(T["cle"], type="password", help=T["cle_aide"])
     taille = st.slider(T["taille"], 30, 100, 60, step=10, help=T["taille_aide"])
     nb_images = st.slider(T["nb_images"], 0, 8, 4, help=T["nb_images_aide"])
@@ -314,6 +337,14 @@ if avec_vecteurs:
         with st.sidebar:
             st.caption(T["vecteurs_gpu"].format(m=vect.modele_nom, g=nom_gpu()) if vect.sur_gpu
                        else T["vecteurs_cpu"].format(m=vect.modele_nom))
+
+reranker = None
+if avec_reranker:
+    with st.spinner(T["reranker_calcul"]):
+        reranker = reranker_charge()
+    if isinstance(reranker, str):
+        st.warning(T["reranker_erreur"].format(e=reranker))
+        reranker = None
 
 nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
@@ -363,7 +394,7 @@ with tab_c:
                     st.stop()
             if not traduire:
                 st.session_state.pop("cout_comparaison", None)
-            st.session_state["comparaison"] = (requete_c, comparer(index, vect, requete_c, k))
+            st.session_state["comparaison"] = (requete_c, comparer(index, vect, requete_c, k, reranker))
         if st.session_state.get("comparaison"):
             requete_c, res = st.session_state["comparaison"]
             st.caption(T["requete"].format(q=" · ".join(requete_c.splitlines())))
@@ -376,8 +407,11 @@ with tab_c:
             def pastille(m) -> str:
                 return "🟢" if m.id in ids_bm25 and m.id in ids_sens else "🔵" if m.id in ids_sens else "🟠"
 
-            for col, cle_res, titre_col in zip(st.columns(3), ("bm25", "vecteurs", "hybride"),
-                                               (T["comp_bm25"], T["comp_vecteurs"], T["comp_hybride"])):
+            colonnes = [("bm25", T["comp_bm25"]), ("vecteurs", T["comp_vecteurs"]), ("hybride", T["comp_hybride"])]
+            if "reranker" in res:
+                colonnes[2] = ("hybride", T["comp_hybride"].split(" (")[0])
+                colonnes.append(("reranker", T["comp_reranker"]))
+            for col, (cle_res, titre_col) in zip(st.columns(len(colonnes)), colonnes):
                 with col:
                     st.markdown(f"**{titre_col}**")
                     for rang, m in enumerate(res[cle_res], start=1):
@@ -474,7 +508,7 @@ with tab_q:
                 requete = requete_anglaise(cl, question, usage)
                 trouves = rechercher(index, requete, k,
                                       index_glossaire if avec_glossaire else None,
-                                      vect=vect, vect_glossaire=vect_glossaire)
+                                      vect=vect, vect_glossaire=vect_glossaire, reranker=reranker)
             st.caption(T["requete"].format(q=" · ".join(requete.splitlines())))
 
             st.subheader(T["reponse"])

@@ -39,9 +39,15 @@ Au lancement suivant, les vecteurs sont recalculés avec ce modèle (une à quel
 puis gardés en cache). La barre de gauche indique le modèle utilisé. Si la carte n'est pas disponible ou si le
 chargement échoue, l'appli reprend le petit modèle sur le processeur et l'indique par un avertissement.
 
+**Reranker (carte graphique).** Avec le même `pip install -r rag/requirements-gpu.txt`, la case « Re-rank
+passages (reranker) » ajoute un dernier tri : le modèle `BAAI/bge-reranker-v2-m3` (environ 2,3 Go, téléchargé
+une seule fois, environ 1,2 Go sur la carte) relit la question avec chacun des 40 premiers passages de la
+recherche hybride et garde les meilleurs pour Claude. Gratuit et local ; si la carte ou le modèle n'est pas
+disponible, l'appli continue sans reclassement et l'indique.
+
 **Comparer les recherches.** L'onglet « Compare searches » montre côte à côte, pour une question, les
 passages trouvés par les mots-clés seuls (BM25), par le sens seul (vecteurs) et par la recherche hybride
-(celle qui sert aux réponses), avec leur rang et une pastille : 🟢 trouvé par les deux, 🔵 seulement par le
+(et, si le reranker est actif, après reranker : c'est alors cette colonne qui sert aux réponses), avec leur rang et une pastille : 🟢 trouvé par les deux, 🔵 seulement par le
 sens, 🟠 seulement par les mots-clés. Claude n'écrit pas de réponse ; seule la traduction en anglais
 (facultative, moins d'un centime) l'appelle.
 
