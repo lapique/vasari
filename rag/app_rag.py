@@ -31,6 +31,7 @@ DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 TEXTES = {
     "Français": {
         "titre": "🧬 Questions-réponses en immunobiologie",
+        "manuel": "Manuel d'utilisation (PDF)",
         "sous_titre": "Réponses tirées du texte et des figures du livre",
         "source": "Source : {titre}",
         "livre": "Titre du livre",
@@ -171,6 +172,7 @@ TEXTES = {
     },
     "English": {
         "titre": "🧬 Immunobiology Q&A",
+        "manuel": "User guide (PDF)",
         "sous_titre": "Answers drawn from the book's text and figures",
         "source": "Source: {titre}",
         "livre": "Book title",
@@ -326,6 +328,11 @@ with st.sidebar:
 T = TEXTES[langue]
 
 with st.sidebar:
+    # Manuel d'utilisation en PDF, dans la langue choisie (rag/docs/generer_manuels.py le refait).
+    manuel = Path(__file__).parent / "docs" / ("manuel-fr.pdf" if langue == "Français" else "manual-en.pdf")
+    if manuel.exists():
+        st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
+                           on_click="ignore", icon="📘", width="stretch")
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
 
 st.title(T["titre"])
