@@ -102,34 +102,47 @@ def contexte(trouves: list[Morceau], langue: str = "Français") -> str:
     return "\n\n".join(blocs)
 
 
-def _chercher(index: Index, vect, requete: str, k: int) -> list[Morceau]:
-    """BM25 seul, ou BM25 + vecteurs fusionnés (RRF) si l'index vectoriel est là.
-    La 1re ligne de la requête (traduction anglaise) sert aux vecteurs, tout sert à BM25."""
+# Nombre de passages relus par le reranker (les premiers de la recherche hybride).
+CANDIDATS_RERANKER = 40
+
+
+def _chercher(index: Index, vect, requete: str, k: int, reranker=None) -> list[Morceau]:
+    """BM25 seul, ou BM25 + vecteurs fusionnés (RRF) si l'index vectoriel est là,
+    puis, si un reranker est donné, reclassement fin des 40 premiers.
+    La 1re ligne de la requête (traduction anglaise) sert aux vecteurs et au reranker, tout sert à BM25."""
     bm25 = [m for m, _ in index.chercher(requete, max(k, 30))]
-    if vect is None:
-        return bm25[:k]
     phrase = requete.splitlines()[0] if requete.strip() else requete
-    sens = [m for m, _ in vect.chercher(phrase, max(k, 30))]
-    return fusion_rrf(bm25, sens, k=k)
+    if vect is None:
+        candidats = bm25
+    else:
+        sens = [m for m, _ in vect.chercher(phrase, max(k, 30))]
+        candidats = fusion_rrf(bm25, sens, k=CANDIDATS_RERANKER if reranker else k)
+    if reranker is not None:
+        return reranker.reclasser(phrase, candidats[:CANDIDATS_RERANKER], k)
+    return candidats[:k]
 
 
-def comparer(index: Index, vect, requete: str, k: int = 8) -> dict[str, list[Morceau]]:
+def comparer(index: Index, vect, requete: str, k: int = 8, reranker=None) -> dict[str, list[Morceau]]:
     """Mode « Comparer » (sans appel à Claude) : les k meilleurs morceaux trouvés par BM25 seul,
-    par les vecteurs seuls et par la recherche hybride (celle utilisée pour les réponses)."""
+    par les vecteurs seuls, par la recherche hybride et (si reranker) après reranker."""
     bm25 = [m for m, _ in index.chercher(requete, max(k, 30))]
     phrase = requete.splitlines()[0] if requete.strip() else requete
     sens = [m for m, _ in vect.chercher(phrase, max(k, 30))] if vect is not None else []
-    return {"bm25": bm25[:k], "vecteurs": sens[:k],
-            "hybride": fusion_rrf(bm25, sens, k=k) if sens else bm25[:k]}
+    res = {"bm25": bm25[:k], "vecteurs": sens[:k],
+           "hybride": fusion_rrf(bm25, sens, k=k) if sens else bm25[:k]}
+    if reranker is not None:
+        candidats = fusion_rrf(bm25, sens, k=CANDIDATS_RERANKER) if sens else bm25
+        res["reranker"] = reranker.reclasser(phrase, candidats[:CANDIDATS_RERANKER], k)
+    return res
 
 
 def rechercher(index: Index, requete: str, k: int = 8,
                glossaire: Index | None = None, k_glossaire: int = 3,
-               vect=None, vect_glossaire=None) -> list[Morceau]:
+               vect=None, vect_glossaire=None, reranker=None) -> list[Morceau]:
     """Les k meilleurs morceaux, + la légende des figures citées dans les paragraphes retenus,
     + les k_glossaire meilleures entrées du glossaire (cherchées à part : ces entrées courtes
     prendraient sinon la place des paragraphes du livre)."""
-    trouves = _chercher(index, vect, requete, k)
+    trouves = _chercher(index, vect, requete, k, reranker)
     if glossaire is not None:
         trouves += _chercher(glossaire, vect_glossaire, requete, k_glossaire)
     deja = {m.id for m in trouves}

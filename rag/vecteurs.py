@@ -130,6 +130,29 @@ class IndexVectoriel:
         return [(self.morceaux[i], float(scores[i])) for i in ordre]
 
 
+MODELE_RERANKER = "BAAI/bge-reranker-v2-m3"
+
+
+class Reranker:
+    """Reclasse finement une courte liste de passages : le modèle lit la question ET chaque passage
+    ensemble (« cross-encoder »), ce qui est plus précis que comparer deux vecteurs calculés à part,
+    mais trop lent pour tout le livre. On l'applique donc aux ~40 premiers de la recherche hybride.
+    Sur la carte graphique, en demi-précision (environ 1,2 Go)."""
+
+    def __init__(self, modele: str = MODELE_RERANKER):
+        from sentence_transformers import CrossEncoder
+        self.modele_nom = modele
+        self.modele = CrossEncoder(modele, device="cuda", max_length=1024).half()
+
+    def reclasser(self, requete: str, morceaux: list[Morceau], k: int = 8) -> list[Morceau]:
+        if not morceaux:
+            return []
+        paires = [(requete, f"{m.section}\n{m.texte}") for m in morceaux]
+        scores = self.modele.predict(paires, batch_size=8, show_progress_bar=False)
+        ordre = sorted(range(len(morceaux)), key=lambda i: -float(scores[i]))
+        return [morceaux[i] for i in ordre[:k]]
+
+
 def fusion_rrf(*classements: list[Morceau], k: int = 8, c: int = 60) -> list[Morceau]:
     """Reciprocal Rank Fusion : un morceau bien classé par BM25 ou par les vecteurs remonte,
     et encore plus s'il est bien classé par les deux. Score = somme de 1 / (c + rang)."""
