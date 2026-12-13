@@ -23,7 +23,7 @@ from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figu
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
-from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
+from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu, raison_sans_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
@@ -85,6 +85,7 @@ TEXTES = {
                          "finement avant l'envoi à Claude. Gratuit, sur la carte graphique.",
         "reranker_calcul": "Chargement du reranker (téléchargé une seule fois, environ 2,3 Go)…",
         "reranker_erreur": "Reranker indisponible ({e}). Recherche sans reclassement.",
+        "reranker_absent": "Reranker masqué : la carte graphique n'est pas utilisable ({e}).",
         "comp_reranker": "Après reranker (utilisée pour les réponses)",
         "vecteurs_cpu": "Recherche par le sens : {m} sur le processeur.",
         "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
@@ -224,6 +225,7 @@ TEXTES = {
                          "re-ranks them finely before sending them to Claude. Free, on the graphics card.",
         "reranker_calcul": "Loading the reranker (downloaded only once, about 2.3 GB)…",
         "reranker_erreur": "Reranker unavailable ({e}). Search without re-ranking.",
+        "reranker_absent": "Reranker hidden: the graphics card cannot be used ({e}).",
         "comp_reranker": "After reranker (used for answers)",
         "vecteurs_cpu": "Search by meaning: {m} on the CPU.",
         "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
@@ -395,6 +397,9 @@ with st.sidebar:
         avec_vecteurs = False
         st.caption(T["vecteurs_absent"])
     avec_reranker = gpu_disponible() and st.checkbox(T["reranker"], value=True, help=T["reranker_aide"])
+    if not gpu_disponible():
+        # Avant, la case disparaissait sans explication : on dit pourquoi.
+        st.caption(T["reranker_absent"].format(e=raison_sans_gpu()))
     cle = st.text_input(T["cle"], type="password", help=T["cle_aide"])
     taille = st.slider(T["taille"], 30, 100, 60, step=10, help=T["taille_aide"])
     nb_images = st.slider(T["nb_images"], 0, 8, 4, help=T["nb_images_aide"])

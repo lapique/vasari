@@ -26,14 +26,24 @@ MODELE_EMBEDDING = "BAAI/bge-small-en-v1.5"   # petit modèle, sur le processeur
 MODELE_GPU = "BAAI/bge-m3"                    # grand modèle multilingue, sur la carte graphique
 
 
-def gpu_disponible() -> bool:
-    """Vrai si PyTorch voit une carte NVIDIA et que sentence-transformers est installé."""
+def raison_sans_gpu() -> str:
+    """Pourquoi la carte graphique n'est pas utilisable ("" si elle l'est)."""
     try:
         import torch
+    except Exception as e:
+        return f"PyTorch : {e}"
+    try:
         import sentence_transformers  # noqa: F401
-    except ImportError:
-        return False
-    return bool(torch.cuda.is_available())
+    except Exception as e:
+        return f"sentence-transformers : {type(e).__name__}: {e}"
+    if not torch.cuda.is_available():
+        return f"torch {torch.__version__} ne voit pas de carte NVIDIA (CUDA)"
+    return ""
+
+
+def gpu_disponible() -> bool:
+    """Vrai si PyTorch voit une carte NVIDIA et que sentence-transformers est installé."""
+    return raison_sans_gpu() == ""
 
 
 def nom_gpu() -> str:
