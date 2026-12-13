@@ -74,7 +74,7 @@ def requete_anglaise(cl: anthropic.Anthropic, question: str) -> str:
     return _texte(r) or question
 
 
-def contexte(trouves: list[Morceau]) -> str:
+def contexte(trouves: list[Morceau], langue: str = "Français") -> str:
     blocs = []
     for m in trouves:
         if m.type == "figure":
@@ -83,7 +83,9 @@ def contexte(trouves: list[Morceau]) -> str:
             blocs.append(f"<extrait source=\"{m.id}\">\n{m.texte}\n</extrait>")
         else:
             num = m.section.split(" ")[0]
-            src = f"section {num}" if "-" in num else f"chapitre {m.chapitre}"
+            # Étiquette de citation dans la langue de la réponse : [chapitre 16] / [Chapter 16].
+            mot_chapitre = "Chapter" if langue == "English" else "chapitre"
+            src = f"section {num}" if "-" in num else f"{mot_chapitre} {m.chapitre}"
             blocs.append(f"<extrait source=\"{src}\" titre=\"{m.section}\">\n{m.texte}\n</extrait>")
     return "\n\n".join(blocs)
 
@@ -143,7 +145,7 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
             "type": "base64", "media_type": "image/png",
             "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
     contenu.append({"type": "text", "text":
-                    f"<extraits>\n{contexte(trouves)}\n</extraits>\n\nQuestion : {question}"})
+                    f"<extraits>\n{contexte(trouves, langue)}\n</extraits>\n\nQuestion : {question}"})
     with cl.beta.messages.stream(
         model=MODELE,
         max_tokens=16000,
