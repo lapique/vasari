@@ -222,6 +222,11 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         import tenk10k
         outils.append(tenk10k.OUTIL)
         systeme += tenk10k.CONSIGNE
+    import resultats_smr
+    noms_smr = resultats_smr.analyses(dossier_cache) if avec_gwas else []
+    if noms_smr:
+        outils.append(resultats_smr.outil(noms_smr))
+        systeme += resultats_smr.CONSIGNE
     fin = {}
 
     def textes() -> Iterator[str]:
@@ -255,7 +260,11 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
             resultats = []
             for b in final.content:
                 if b.type == "tool_use":
-                    if b.name == "tenk10k_coloc":
+                    if b.name == "smr_results":
+                        texte, erreur = resultats_smr.executer(dossier_cache, b.input), False
+                        appels_gwas.append({"outil": b.name, "entree": dict(b.input),
+                                            "nb": max(0, len(texte.splitlines()) - 2)})
+                    elif b.name == "tenk10k_coloc":
                         texte, erreur = tenk10k.executer(coloc, b.input), False
                         appels_gwas.append({"outil": b.name, "entree": dict(b.input),
                                             "nb": 0 if texte.startswith("No ") else len(texte.splitlines()) - 1})
