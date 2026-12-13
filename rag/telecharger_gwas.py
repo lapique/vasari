@@ -54,19 +54,40 @@ def _a_stats_completes(e: dict) -> bool | None:
     return None
 
 
-def chercher(texte: str, brut: bool = False) -> None:
-    """Études d'un trait (libellé EFO trouvé automatiquement), celles avec statistiques complètes d'abord."""
-    traits = _elements(_json(f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 5})}"))
-    libelles = [l for l in (_champ(t, "trait", "efo_trait", "label") for t in traits) if l] or [texte]
-    print("Traits EFO trouvés :", ", ".join(libelles))
-    lignes, vus = [], set()
-    for lib in libelles[:3]:
-        url = f"{API}/studies?{urllib.parse.urlencode({'efo_trait': lib, 'size': 200})}"
+def _etudes(params: dict, brut: bool) -> list:
+    # quote_via=quote : espaces codés %20 (et non +), plus sûr pour cette API.
+    url = f"{API}/studies?{urllib.parse.urlencode({**params, 'size': 200}, quote_via=urllib.parse.quote)}"
+    try:
         d = _json(url)
+    except Exception as e:
         if brut:
-            print("URL :", url)
-            print(json.dumps(d, indent=1)[:3000])
-        for e in _elements(d):
+            print("URL :", url, "→ erreur", e)
+        return []
+    el = _elements(d)
+    if brut:
+        print("URL :", url, "→", len(el), "étude(s)")
+        if el:
+            print(json.dumps(el[0], indent=1)[:1500])
+    return el
+
+
+def chercher(texte: str, brut: bool = False) -> None:
+    """Études d'un trait, celles avec statistiques complètes d'abord.
+    Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié)."""
+    url_t = f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 5}, quote_via=urllib.parse.quote)}"
+    d_t = _json(url_t)
+    traits = _elements(d_t)
+    if brut:
+        print("URL :", url_t)
+        print(json.dumps(d_t, indent=1)[:1500])
+    libelles = [l for l in (_champ(t, "trait", "efo_trait", "label") for t in traits) if l] or [texte]
+    ids = [i for i in (_champ(t, "short_form", "efo_id", "shortForm", "id") for t in traits) if i]
+    print("Traits EFO trouvés :", ", ".join(libelles), ("(" + ", ".join(ids) + ")") if ids else "")
+    essais = ([{"efo_id": i} for i in ids[:3]] + [{"short_form": i} for i in ids[:1]]
+              + [{"efo_trait": l} for l in libelles[:3]] + [{"disease_trait": texte}])
+    lignes, vus = [], set()
+    for params in essais:
+        for e in _etudes(params, brut):
             acc = _champ(e, "accession_id", "accessionId")
             if not acc or acc in vus:
                 continue
@@ -77,8 +98,11 @@ def chercher(texte: str, brut: bool = False) -> None:
                            f"{_champ(e, 'disease_trait', 'reported_trait')[:50]}\t"
                            f"{_champ(e, 'initial_sample_size', 'initialSampleSize')[:60]}\t"
                            f"{_champ(e, 'first_author', 'author')} {_champ(e, 'publication_date', 'pubmed_id')}"))
+        if vus and not brut:
+            break
     if not lignes:
         print("Aucune étude trouvée. Relancez avec --brut et envoyez la sortie à Claude.")
+        return
     for _, l in sorted(lignes, key=lambda x: x[0])[:40]:
         print(l)
 
