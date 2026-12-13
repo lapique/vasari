@@ -34,7 +34,8 @@ et sers-t'en pour répondre, en plus de leur légende.
 
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, en reprenant exactement \
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Glossary: opsonization] \
+pour une entrée du glossaire, en reprenant exactement \
 le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
 {termes}- Réponse claire et structurée, sans introduction inutile.
@@ -78,6 +79,8 @@ def contexte(trouves: list[Morceau]) -> str:
     for m in trouves:
         if m.type == "figure":
             blocs.append(f"<extrait source=\"{m.figure}\">\n{m.texte}\n</extrait>")
+        elif m.type == "glossaire":
+            blocs.append(f"<extrait source=\"{m.id}\">\n{m.texte}\n</extrait>")
         else:
             num = m.section.split(" ")[0]
             src = f"section {num}" if "-" in num else f"chapitre {m.chapitre}"
@@ -85,9 +88,14 @@ def contexte(trouves: list[Morceau]) -> str:
     return "\n\n".join(blocs)
 
 
-def rechercher(index: Index, requete: str, k: int = 8) -> list[Morceau]:
-    """Les k meilleurs morceaux, + la légende des figures citées dans les paragraphes retenus."""
+def rechercher(index: Index, requete: str, k: int = 8,
+               glossaire: Index | None = None, k_glossaire: int = 3) -> list[Morceau]:
+    """Les k meilleurs morceaux, + la légende des figures citées dans les paragraphes retenus,
+    + les k_glossaire meilleures entrées du glossaire (cherchées à part : ces entrées courtes
+    prendraient sinon la place des paragraphes du livre)."""
     trouves = [m for m, _ in index.chercher(requete, k)]
+    if glossaire is not None:
+        trouves += [m for m, _ in glossaire.chercher(requete, k_glossaire)]
     deja = {m.id for m in trouves}
     legendes = {m.figure: m for m in index.morceaux if m.type == "figure"}
     for m in list(trouves):

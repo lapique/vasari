@@ -149,6 +149,63 @@ def charger_chapitres(dossiers: list[str | Path]) -> list[Morceau]:
     return morceaux
 
 
+# ---------------------------------------------------------------- glossaire
+
+RE_CHAPITRES_GLOSSAIRE = re.compile(r"\((?:Chapters?|Appendix|Appendices)\s[^()]*\)\s*$")
+
+
+def separer_terme(entree: str) -> tuple[str, str]:
+    """Sépare « terme définition » : la définition commence au premier mot en majuscule
+    suivi de minuscules (« Suffix », « Phenomenon », « A », « An »…), hors parenthèses.
+    Les sigles (IgM, MHC, TRA…) ne comptent pas. Sans coupure trouvée, renvoie (entrée, "")."""
+    profondeur = 0
+    for i, c in enumerate(entree):
+        if c == "(":
+            profondeur += 1
+        elif c == ")":
+            profondeur = max(0, profondeur - 1)
+        elif profondeur == 0 and i > 0 and c.isupper() and entree[i - 1] in " )":
+            mot = re.match(r"[^\W\d_]+", entree[i:])
+            mot = mot.group(0) if mot else c
+            if mot in ("A", "An") and entree[i + len(mot):i + len(mot) + 1] == " " \
+                    or (len(mot) >= 2 and mot[1:].islower()):
+                return entree[:i].strip(), entree[i:].strip()
+    # Cas « αβ T cells T cells whose… » : la définition reprend la fin du terme.
+    mots_ = entree.split()
+    for fin in range(2, min(len(mots_), 10)):
+        for n in (3, 2, 1):
+            if fin - n >= 0 and mots_[fin - n:fin] == mots_[fin:fin + n]:
+                return " ".join(mots_[:fin]), " ".join(mots_[fin:])
+    return entree.strip(), ""
+
+
+def charger_glossaire(dossier: str | Path) -> list[Morceau]:
+    """Le glossaire : rag-glossaire.txt, une entrée par paragraphe (terme puis définition,
+    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »)."""
+    fichier = Path(dossier).expanduser() / "rag-glossaire.txt"
+    if not fichier.exists():
+        return []
+    morceaux = []
+    for bloc in re.split(r"\n\s*\n", fichier.read_text(encoding="utf-8")):
+        lignes = [l for l in bloc.strip().splitlines() if l.strip().lower() not in ("glossary", "glossaire")]
+        entree = " ".join(" ".join(lignes).split())
+        if not entree or entree.lower() in ("glossary", "glossaire"):
+            continue
+        terme, definition = separer_terme(entree)
+        m = RE_CHAPITRES_GLOSSAIRE.search(definition)
+        chapitres = m.group(0).strip("() ") if m else ""
+        morceaux.append(Morceau(
+            id=f"Glossary: {terme}", type="glossaire", chapitre=chapitres, section=terme,
+            texte=entree, figures_citees=_figures_citees(entree),
+        ))
+    return morceaux
+
+
+def dossier_glossaire(racine: str | Path) -> Path | None:
+    d = Path(racine).expanduser() / "glossaire"
+    return d if (d / "rag-glossaire.txt").exists() else None
+
+
 # ---------------------------------------------------------------- recherche
 
 MOTS_VIDES = set("""a an and are as at be been but by can could do does for from has have
