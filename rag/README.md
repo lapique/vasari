@@ -90,6 +90,24 @@ colocalisations probables (PP.H4 ≥ 0,5) dans `~/immuno-data/.tenk10k/colocalis
 table de l'HGNC, téléchargée une fois (17 Mo).
 Code : `rag/tenk10k.py`. Données : Zenodo 17474113, licence CC-BY 4.0.
 
+## SMR et colocalisation sur un GWAS (rag/smr.py)
+
+Croise les eQTL complets de TenK10K (`~/immuno-data/tenk10k/common_100kb.zip`, 15 Go, lu directement
+dans le zip) avec un GWAS du GWAS Catalog (téléchargé avec `rag/telecharger_gwas.py`).
+Pour chaque gène et chacun des 28 types cellulaires : test SMR sur le top cis-eQTL (p < 5e-8) et
+coloc.abf (PP.H4). Pas de HEIDI pour l'instant (il faut un panel LD). Gratuit, sur le processeur,
+environ 1 h pour les 28 types cellulaires ; un type déjà fait n'est pas refait.
+
+```bash
+pip install -r rag/requirements.txt      # ajoute scipy
+nohup python rag/smr.py ~/immuno-data/gwas-sumstats/28067908-GCST004132-EFO_0000384.h.tsv.gz \
+      --nom crohn --type cc > ~/immuno-data/smr-crohn.log 2>&1 &
+tail -f ~/immuno-data/smr-crohn.log      # suivre l'avancement (Ctrl+C arrête seulement l'affichage)
+```
+
+Résultats dans `~/immuno-data/.smr/<nom>/` : `resultats.csv` (un gène × type cellulaire par ligne),
+`resume.csv` (par type cellulaire : SMR significatifs après Bonferroni, colocalisations PP.H4 ≥ 0,8).
+
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.
