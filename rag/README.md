@@ -71,6 +71,23 @@ une maladie ou un trait. Il combine ces associations avec le livre et cite les �
   (le début du message est mis en cache pour que les allers-retours coûtent peu).
 - Pas encore branchés : OpenGWAS (jeton), Pan-UK Biobank, FinnGen (gros fichiers).
 
+## Cellules immunitaires × traits (TenK10K)
+
+Onglet « Immune cells × traits » : les colocalisations publiées par TenK10K entre les eQTL de
+28 types de cellules immunitaires et des traits GWAS (gratuit, sans Claude). Classement des traits
+par nombre de gènes colocalisés, carte trait × type cellulaire, recherche d'un gène.
+Si la case GWAS est cochée, Claude peut aussi s'en servir dans ses réponses (outil `tenk10k_coloc`).
+
+```bash
+mkdir -p ~/immuno-data/tenk10k && cd ~/immuno-data/tenk10k
+wget -O coloc_100kb.zip "https://zenodo.org/records/17474113/files/coloc_100kb.zip?download=1"   # 626 Mo
+unzip -q coloc_100kb.zip
+```
+
+La première ouverture de l'onglet lit tous les fichiers (une seule fois) et garde les
+colocalisations probables (PP.H4 ≥ 0,5) dans `~/immuno-data/.tenk10k/colocalisations.csv`.
+Code : `rag/tenk10k.py`. Données : Zenodo 17474113, licence CC-BY 4.0.
+
 ## Les données (ne sont pas dans le dépôt)
 
 Le texte et les images du livre sont protégés par le droit d'auteur : ils restent sur votre PC.

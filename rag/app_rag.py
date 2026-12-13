@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
                         repondre, requete_anglaise, rechercher, resumer_chapitre)
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
+import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
 
@@ -129,6 +130,21 @@ TEXTES = {
                        "(≈ {cents} centimes).",
         "resume_enregistre": "Résumé enregistré le {date} (coût d'origine : {cout} $). Le relire est gratuit.",
         "onglet_glossaire": "Glossaire",
+        "onglet_cellules": "Cellules immunitaires × traits",
+        "cel_intro": "Colocalisations publiées par TenK10K entre les eQTL de 28 types de cellules immunitaires "
+                     "(1 925 personnes) et des traits GWAS. Plus un trait a de gènes colocalisés, plus son signal "
+                     "génétique passe par l'expression des gènes dans les cellules immunitaires. Gratuit, sans Claude.",
+        "cel_absent": "Données TenK10K absentes. Téléchargez coloc_100kb.zip (Zenodo 17474113) et "
+                      "décompressez-le dans {d}.",
+        "cel_lecture": "Première lecture des fichiers TenK10K (une seule fois)…",
+        "cel_seuil": "Seuil PP.H4 (probabilité d'un variant partagé)",
+        "cel_vide": "Aucune colocalisation lue. Le format des fichiers n'a pas été reconnu : envoyez à Claude "
+                    "le résultat de « head -5 » sur un fichier.",
+        "cel_resume": "{n} colocalisations lues ({t} traits, {c} types cellulaires).",
+        "cel_classement": "Traits classés par nombre de gènes colocalisés",
+        "cel_carte": "Nombre de gènes colocalisés par trait et type cellulaire",
+        "cel_gene": "Chercher un gène (ex. IL7R)",
+        "cel_relire": "Relire les fichiers (après une mise à jour des données)",
         "chercher_terme": "Chercher un terme (ou un mot de la définition)",
         "nb_termes": "{n} entrées affichées sur {total}.",
         "pas_glossaire": "Aucun glossaire trouvé. Mettez le fichier rag-glossaire.txt dans {d}.",
@@ -234,6 +250,20 @@ TEXTES = {
                        "(≈ {cents} cents).",
         "resume_enregistre": "Summary saved on {date} (original cost: ${cout}). Reading it again is free.",
         "onglet_glossaire": "Glossary",
+        "onglet_cellules": "Immune cells × traits",
+        "cel_intro": "Colocalisations published by TenK10K between eQTLs of 28 immune cell types "
+                     "(1,925 people) and GWAS traits. The more colocalised genes a trait has, the more its genetic "
+                     "signal acts through gene expression in immune cells. Free, no Claude call.",
+        "cel_absent": "TenK10K data not found. Download coloc_100kb.zip (Zenodo 17474113) and unzip it into {d}.",
+        "cel_lecture": "First read of the TenK10K files (only once)…",
+        "cel_seuil": "PP.H4 threshold (probability of a shared variant)",
+        "cel_vide": "No colocalisation read. The file format was not recognised: send Claude "
+                    "the output of “head -5” on one file.",
+        "cel_resume": "{n} colocalisations read ({t} traits, {c} cell types).",
+        "cel_classement": "Traits ranked by number of colocalised genes",
+        "cel_carte": "Number of colocalised genes per trait and cell type",
+        "cel_gene": "Look up a gene (e.g. IL7R)",
+        "cel_relire": "Re-read the files (after a data update)",
         "chercher_terme": "Search a term (or a word in the definition)",
         "nb_termes": "Showing {n} of {total} entries.",
         "pas_glossaire": "No glossary found. Put the rag-glossaire.txt file in {d}.",
@@ -386,8 +416,58 @@ def texte_cout(usage: dict) -> str:
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-tab_q, tab_c, tab_r, tab_g = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
-                                     T["onglet_glossaire"]])
+tab_q, tab_c, tab_r, tab_g, tab_cel = st.tabs([T["onglet_question"], T["onglet_comparer"], T["onglet_resume"],
+                                              T["onglet_glossaire"], T["onglet_cellules"]])
+
+
+@st.cache_data(show_spinner=False)
+def coloc_de(racine: str):
+    """Tableau des colocalisations TenK10K (None si les données sont absentes)."""
+    if not tenk10k.disponible(racine):
+        return None
+    barre = st.progress(0.0, T["cel_lecture"])
+    df = tenk10k.charger(racine, lambda i, n: barre.progress(i / n, T["cel_lecture"] + f" {i}/{n}"))
+    barre.empty()
+    return df
+
+
+coloc = coloc_de(dossier)
+
+# Onglet Cellules immunitaires × traits : colocalisations TenK10K, sans appel à Claude.
+with tab_cel:
+    st.caption(T["cel_intro"])
+    if coloc is None:
+        st.info(T["cel_absent"].format(d=tenk10k.dossier_donnees(dossier)))
+    elif coloc.empty:
+        st.warning(T["cel_vide"])
+    else:
+        import altair as alt
+        st.caption(T["cel_resume"].format(n=f"{len(coloc):,}".replace(",", " "),
+                                          t=coloc["trait"].nunique(), c=coloc["cell_type"].nunique()))
+        seuil = st.slider(T["cel_seuil"], 0.5, 0.99, tenk10k.SEUIL_DEFAUT, 0.01)
+        classement = tenk10k.classement_traits(coloc, seuil)
+        st.markdown(f"**{T['cel_classement']}**")
+        st.dataframe(classement, hide_index=True, use_container_width=True)
+        tab = tenk10k.tableau(coloc, seuil)
+        if not tab.empty:
+            st.markdown(f"**{T['cel_carte']}**")
+            ordre = list(classement["trait"])
+            carte = alt.Chart(tab).mark_rect().encode(
+                x=alt.X("cell_type:N", title=None, sort="-color"),
+                y=alt.Y("trait:N", title=None, sort=ordre),
+                color=alt.Color("n_genes:Q", scale=alt.Scale(scheme="blues"), title="n"),
+                tooltip=["trait", "cell_type", "n_genes"],
+            ).properties(height=max(300, 14 * len(ordre)))
+            st.altair_chart(carte, use_container_width=True)
+        gene = st.text_input(T["cel_gene"]).strip()
+        if gene:
+            st.dataframe(coloc[(coloc["gene"].str.lower() == gene.lower()) & (coloc["pp_h4"] >= seuil)]
+                         .sort_values("pp_h4", ascending=False)[["trait", "cell_type", "gene", "pp_h4"]],
+                         hide_index=True, use_container_width=True)
+        if st.button(T["cel_relire"]):
+            tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
+            coloc_de.clear()
+            st.rerun()
 
 # Onglet Comparer : les passages trouvés par BM25 seul, par les vecteurs seuls et par l'hybride,
 # côte à côte. Pas de réponse de Claude (seulement la traduction, facultative).
@@ -533,7 +613,8 @@ with tab_q:
             suivi: list[str] = []
             appels_gwas: list | None = [] if avec_gwas else None
             reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage,
-                                               appels_gwas, dossier))
+                                               appels_gwas, dossier,
+                                               coloc if coloc is not None and not coloc.empty else None))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()

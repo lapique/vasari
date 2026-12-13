@@ -191,14 +191,15 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
              langue: str = "Français", nb_images: int = 4,
              titre: str = TITRE_DEFAUT, suivi: list[str] | None = None,
              usage: dict | None = None, appels_gwas: list | None = None,
-             dossier_cache: str = "~/immuno-data") -> Iterator[str]:
+             dossier_cache: str = "~/immuno-data", coloc=None) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais.
 
     Les questions « pour aller plus loin », écrites par Claude après le marqueur @@SUIVI@@
     dans le même appel (pas de coût en plus), ne sont pas affichées : elles sont mises dans `suivi`.
 
     Si `appels_gwas` est une liste, Claude peut interroger le GWAS Catalog (outils de gwas.py) ;
-    chaque appel y est noté. Le début du message (images + extraits) est alors mis en cache,
+    chaque appel y est noté. Si `coloc` (tableau TenK10K, voir tenk10k.py) est donné en plus,
+    Claude peut aussi consulter les colocalisations eQTL × traits. Le début du message (images + extraits) est alors mis en cache,
     pour que les allers-retours avec les outils coûtent peu.
     """
     avec_gwas = appels_gwas is not None
@@ -215,14 +216,19 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
         bloc["cache_control"] = {"type": "ephemeral"}
     contenu.append(bloc)
     messages: list[dict] = [{"role": "user", "content": contenu}]
+    outils = list(gwas.OUTILS) if avec_gwas else []
     systeme = consigne_reponse(langue, titre) + (gwas.CONSIGNE if avec_gwas else "")
+    if avec_gwas and coloc is not None:
+        import tenk10k
+        outils.append(tenk10k.OUTIL)
+        systeme += tenk10k.CONSIGNE
     fin = {}
 
     def textes() -> Iterator[str]:
         for tour in range(MAX_TOURS_OUTILS + 1):
             options = {}
             if avec_gwas:
-                options["tools"] = gwas.OUTILS
+                options["tools"] = outils
                 if tour == MAX_TOURS_OUTILS:
                     options["tool_choice"] = {"type": "none"}
             ecrit = False
@@ -249,7 +255,12 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
             resultats = []
             for b in final.content:
                 if b.type == "tool_use":
-                    texte, erreur = gwas.executer(b.name, b.input, appels_gwas, dossier_cache)
+                    if b.name == "tenk10k_coloc":
+                        texte, erreur = tenk10k.executer(coloc, b.input), False
+                        appels_gwas.append({"outil": b.name, "entree": dict(b.input),
+                                            "nb": 0 if texte.startswith("No ") else len(texte.splitlines()) - 1})
+                    else:
+                        texte, erreur = gwas.executer(b.name, b.input, appels_gwas, dossier_cache)
                     resultats.append({"type": "tool_result", "tool_use_id": b.id,
                                       "content": texte, "is_error": erreur})
             messages.append({"role": "user", "content": resultats})
