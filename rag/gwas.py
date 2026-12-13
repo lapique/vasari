@@ -103,7 +103,7 @@ def _cache(dossier: str | Path | None) -> Path | None:
 def _get(chemin: str, params: dict, dossier_cache: str | Path | None = None) -> dict:
     """GET sur l'API v2, avec cache disque."""
     params = {k: v for k, v in params.items() if v not in (None, "")}
-    url = f"{BASE}/{chemin}?{urllib.parse.urlencode(params)}"
+    url = f"{BASE}/{chemin}?{urllib.parse.urlencode(params, quote_via=urllib.parse.quote)}"
     cache = _cache(dossier_cache)
     fichier = cache / (hashlib.sha1(url.encode()).hexdigest() + ".json") if cache else None
     if fichier and fichier.exists() and time.time() - fichier.stat().st_mtime < DUREE_CACHE:
