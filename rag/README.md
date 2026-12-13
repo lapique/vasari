@@ -21,7 +21,11 @@ et la page affiche les images des figures citées.
    seulement les légendes. Chaque image ajoute environ 0,1 à 0,3 centime par question.
 4. **Réponse** : Claude (modèle `claude-opus-5-5`) lit ces extraits et répond en français, en citant ses sources.
 
-Rien n'est téléchargé à part les deux bibliothèques Python : l'index se construit en une seconde au lancement.
+**Recherche hybride.** En plus de la recherche par mots-clés (BM25), la case « Also search by meaning
+(vectors) » ajoute une recherche par le sens : un petit modèle d'embedding local et gratuit
+(`BAAI/bge-small-en-v1.5`, 67 Mo, via `fastembed`) compare la question traduite en anglais aux passages.
+Les deux classements sont fusionnés (Reciprocal Rank Fusion). Le modèle est téléchargé une seule fois au
+premier lancement (il faut internet), et les vecteurs sont gardés dans `~/immuno-data/.vecteurs/`.
 
 ## Les données (ne sont pas dans le dépôt)
 

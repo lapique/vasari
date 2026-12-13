@@ -17,6 +17,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from claude_rag import TITRE_DEFAUT, client, figures_a_joindre, figures_citees, repondre, requete_anglaise, rechercher  # noqa: E402
+from vecteurs import disponible as vecteurs_disponibles
 from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre  # noqa: E402
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
@@ -64,6 +65,13 @@ TEXTES = {
         "images_jointes": "Images jointes : ",
         "aucune": "aucune",
         "suivi": "Pour aller plus loin",
+        "vecteurs": "Recherche aussi par le sens (vecteurs)",
+        "vecteurs_aide": "En plus de la recherche par mots-clés (BM25), compare le sens de la question "
+                         "et des passages avec un petit modèle installé sur ce PC (gratuit).",
+        "vecteurs_absent": "Recherche par le sens indisponible : installez-la avec "
+                           "« pip install -r rag/requirements.txt ».",
+        "vecteurs_calcul": "Calcul des vecteurs (une seule fois, peut prendre une minute)…",
+        "vecteurs_erreur": "Recherche par le sens indisponible ({e}). Recherche par mots-clés seulement.",
         "definitions": "Définitions utilisées (glossaire)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "onglet_question": "Question",
@@ -114,6 +122,13 @@ TEXTES = {
         "images_jointes": "Images attached: ",
         "aucune": "none",
         "suivi": "Go further",
+        "vecteurs": "Also search by meaning (vectors)",
+        "vecteurs_aide": "On top of keyword search (BM25), compares the meaning of the question "
+                         "and the passages with a small model installed on this PC (free).",
+        "vecteurs_absent": "Search by meaning unavailable: install it with "
+                           "\"pip install -r rag/requirements.txt\".",
+        "vecteurs_calcul": "Computing vectors (only once, may take a minute)…",
+        "vecteurs_erreur": "Search by meaning unavailable ({e}). Keyword search only.",
         "definitions": "Definitions used (glossary)",
         "inclure_glossaire": "Also search the glossary",
         "onglet_question": "Question",
@@ -165,6 +180,18 @@ def index_des(dossiers: tuple[str, ...]) -> Index:
 
 
 @st.cache_resource(show_spinner=False)
+def vecteurs_de(_index: Index, cle: tuple, dossier_cache: str):
+    """Index vectoriel des mêmes morceaux (cle sert seulement au cache de Streamlit).
+    En cas d'échec (pas d'internet au 1er téléchargement du modèle…), renvoie le message
+    d'erreur : il est gardé en cache lui aussi, pour ne pas réessayer à chaque clic."""
+    from vecteurs import IndexVectoriel
+    try:
+        return IndexVectoriel(_index.morceaux, dossier_cache)
+    except Exception as e:
+        return str(e)
+
+
+@st.cache_resource(show_spinner=False)
 def glossaire_du(dossier: str) -> Index | None:
     entrees = charger_glossaire(dossier)
     return Index(entrees) if entrees else None
@@ -183,6 +210,11 @@ with st.sidebar:
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
     avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
+    if vecteurs_disponibles():
+        avec_vecteurs = st.checkbox(T["vecteurs"], value=True, help=T["vecteurs_aide"])
+    else:
+        avec_vecteurs = False
+        st.caption(T["vecteurs_absent"])
     cle = st.text_input(T["cle"], type="password", help=T["cle_aide"])
     taille = st.slider(T["taille"], 30, 100, 60, step=10, help=T["taille_aide"])
     nb_images = st.slider(T["nb_images"], 0, 8, 4, help=T["nb_images_aide"])
@@ -193,6 +225,17 @@ if not choisis:
     st.stop()
 with st.spinner(T["index_en_cours"]):
     index = index_des(tuple(disponibles[c] for c in choisis))
+
+vect = vect_glossaire = None
+if avec_vecteurs:
+    with st.spinner(T["vecteurs_calcul"]):
+        vect = vecteurs_de(index, tuple(sorted(choisis)), dossier)
+        if avec_glossaire and not isinstance(vect, str):
+            vect_glossaire = vecteurs_de(index_glossaire, ("glossaire", str(d_glossaire)), dossier)
+    erreur = next((v for v in (vect, vect_glossaire) if isinstance(v, str)), None)
+    if erreur:
+        st.warning(T["vecteurs_erreur"].format(e=erreur))
+        vect = vect_glossaire = None
 
 nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
@@ -244,8 +287,9 @@ with tab_q:
             with st.spinner(T["recherche"]):
                 requete = requete_anglaise(cl, question)
                 trouves = rechercher(index, requete, k,
-                                      index_glossaire if avec_glossaire else None)
-            st.caption(T["requete"].format(q=requete))
+                                      index_glossaire if avec_glossaire else None,
+                                      vect=vect, vect_glossaire=vect_glossaire)
+            st.caption(T["requete"].format(q=" · ".join(requete.splitlines())))
 
             st.subheader(T["reponse"])
             suivi: list[str] = []
@@ -267,7 +311,7 @@ with tab_q:
                     "images": [m.figure for m in figures_a_joindre(trouves, nb_images)]}
         st.session_state["resultat"] = resultat
     elif resultat:
-        st.caption(T["requete"].format(q=resultat["requete"]))
+        st.caption(T["requete"].format(q=" · ".join(resultat["requete"].splitlines())))
         st.subheader(T["reponse"])
         st.markdown(resultat["reponse"])
 
