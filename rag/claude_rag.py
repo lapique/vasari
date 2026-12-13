@@ -10,6 +10,7 @@ from typing import Iterator
 import anthropic
 
 from recherche import Index, Morceau
+from vecteurs import fusion_rrf
 
 MODELE = "claude-opus-5-5"
 # Titre du livre cité dans les réponses (réglable dans la page ou avec la variable RAG_TITRE).
@@ -18,10 +19,11 @@ TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology, Tenth Editi
 BETAS = ["server-side-fallback-2026-07-01"]
 
 CONSIGNE_REQUETE = (
-    "You turn a question about an immunology textbook (often written in French) into an English "
-    "search query for a keyword search engine. Reply with ONE line of 5 to 20 English keywords "
-    "(technical terms, synonyms, molecule names, abbreviations spelled out and abbreviated). "
-    "No sentence, no explanation."
+    "You prepare searches in an immunology textbook written in English. The question is often "
+    "written in French. Reply with exactly TWO lines and nothing else:\n"
+    "line 1: the question translated into natural English (for a semantic search engine);\n"
+    "line 2: 5 to 20 English keywords (technical terms, synonyms, molecule names, "
+    "abbreviations spelled out and abbreviated) for a keyword search engine."
 )
 
 CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
@@ -90,14 +92,26 @@ def contexte(trouves: list[Morceau], langue: str = "Français") -> str:
     return "\n\n".join(blocs)
 
 
+def _chercher(index: Index, vect, requete: str, k: int) -> list[Morceau]:
+    """BM25 seul, ou BM25 + vecteurs fusionnés (RRF) si l'index vectoriel est là.
+    La 1re ligne de la requête (traduction anglaise) sert aux vecteurs, tout sert à BM25."""
+    bm25 = [m for m, _ in index.chercher(requete, max(k, 30))]
+    if vect is None:
+        return bm25[:k]
+    phrase = requete.splitlines()[0] if requete.strip() else requete
+    sens = [m for m, _ in vect.chercher(phrase, max(k, 30))]
+    return fusion_rrf(bm25, sens, k=k)
+
+
 def rechercher(index: Index, requete: str, k: int = 8,
-               glossaire: Index | None = None, k_glossaire: int = 3) -> list[Morceau]:
+               glossaire: Index | None = None, k_glossaire: int = 3,
+               vect=None, vect_glossaire=None) -> list[Morceau]:
     """Les k meilleurs morceaux, + la légende des figures citées dans les paragraphes retenus,
     + les k_glossaire meilleures entrées du glossaire (cherchées à part : ces entrées courtes
     prendraient sinon la place des paragraphes du livre)."""
-    trouves = [m for m, _ in index.chercher(requete, k)]
+    trouves = _chercher(index, vect, requete, k)
     if glossaire is not None:
-        trouves += [m for m, _ in glossaire.chercher(requete, k_glossaire)]
+        trouves += _chercher(glossaire, vect_glossaire, requete, k_glossaire)
     deja = {m.id for m in trouves}
     legendes = {m.figure: m for m in index.morceaux if m.type == "figure"}
     for m in list(trouves):
