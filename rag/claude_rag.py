@@ -105,6 +105,16 @@ def _chercher(index: Index, vect, requete: str, k: int) -> list[Morceau]:
     return fusion_rrf(bm25, sens, k=k)
 
 
+def comparer(index: Index, vect, requete: str, k: int = 8) -> dict[str, list[Morceau]]:
+    """Mode « Comparer » (sans appel à Claude) : les k meilleurs morceaux trouvés par BM25 seul,
+    par les vecteurs seuls et par la recherche hybride (celle utilisée pour les réponses)."""
+    bm25 = [m for m, _ in index.chercher(requete, max(k, 30))]
+    phrase = requete.splitlines()[0] if requete.strip() else requete
+    sens = [m for m, _ in vect.chercher(phrase, max(k, 30))] if vect is not None else []
+    return {"bm25": bm25[:k], "vecteurs": sens[:k],
+            "hybride": fusion_rrf(bm25, sens, k=k) if sens else bm25[:k]}
+
+
 def rechercher(index: Index, requete: str, k: int = 8,
                glossaire: Index | None = None, k_glossaire: int = 3,
                vect=None, vect_glossaire=None) -> list[Morceau]:

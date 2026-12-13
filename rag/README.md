@@ -39,6 +39,12 @@ Au lancement suivant, les vecteurs sont recalculés avec ce modèle (une à quel
 puis gardés en cache). La barre de gauche indique le modèle utilisé. Si la carte n'est pas disponible ou si le
 chargement échoue, l'appli reprend le petit modèle sur le processeur et l'indique par un avertissement.
 
+**Comparer les recherches.** L'onglet « Compare searches » montre côte à côte, pour une question, les
+passages trouvés par les mots-clés seuls (BM25), par le sens seul (vecteurs) et par la recherche hybride
+(celle qui sert aux réponses), avec leur rang et une pastille : 🟢 trouvé par les deux, 🔵 seulement par le
+sens, 🟠 seulement par les mots-clés. Claude n'écrit pas de réponse ; seule la traduction en anglais
+(facultative, moins d'un centime) l'appelle.
+
 **Résumé de chapitre.** La recherche ne retrouve que quelques passages : elle ne suffit pas pour résumer
 un chapitre entier. L'onglet « Chapter summary » envoie donc le chapitre complet (texte et légendes,
 sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût estimé (environ 20 centimes
