@@ -6,6 +6,7 @@ Lancement :  streamlit run rag/app_rag.py
 from __future__ import annotations
 
 import base64
+import html
 import os
 import sys
 from pathlib import Path
@@ -130,7 +131,18 @@ with st.sidebar:
 
 st.title(T["titre"])
 st.markdown(f"*{T['sous_titre']}*")
-st.caption(T["source"].format(titre=titre))
+couverture = next((c for c in (Path(DOSSIER_DEFAUT).expanduser() / f"couverture.{e}"
+                                for e in ("png", "jpg", "jpeg")) if c.exists()), None)
+if couverture:
+    # Image de couverture (fichier couverture.png dans le dossier des données, hors du dépôt).
+    type_img = "png" if couverture.suffix == ".png" else "jpeg"
+    donnees_couv = base64.b64encode(couverture.read_bytes()).decode()
+    st.markdown(f'<div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem">'
+                f'<img src="data:image/{type_img};base64,{donnees_couv}" style="height:76px">'
+                f'<span style="color:#808495;font-size:0.9rem">{html.escape(T["source"].format(titre=titre))}</span>'
+                f'</div>', unsafe_allow_html=True)
+else:
+    st.caption(T["source"].format(titre=titre))
 
 
 @st.cache_resource(show_spinner=False)

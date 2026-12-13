@@ -34,6 +34,9 @@ Mettez chaque chapitre dans son propre sous-dossier de `~/immuno-data/` :
   chapitre16/   rag-ch16.txt  rag-legendes-ch16.txt  fig16-1.png … fig16-36.png
 ```
 
+Facultatif : une image de la couverture nommée `couverture.png` (ou `.jpg`) placée directement dans
+`~/immuno-data/` s'affiche à côté de la référence du livre, sous le titre de la page.
+
 La page charge automatiquement tous les sous-dossiers qui contiennent un fichier `rag-chXX.txt`.
 Pour ajouter un chapitre, il suffit de créer son dossier puis de recharger la page.
 Dans la barre de gauche, « Chapitres où chercher » permet de limiter la recherche à certains chapitres.
