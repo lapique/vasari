@@ -139,6 +139,13 @@ Vos propres définitions (ex. eQTL, SMR…) peuvent aller dans un autre fichier 
 par exemple `~/immuno-data/glossaire/mes-definitions.txt`, au même format (un terme suivi de sa définition
 par paragraphe, une ligne vide entre deux entrées). Tous les `.txt` du dossier sont chargés au lancement.
 
+Facultatif : les références du livre (bibliographie), dans `~/immuno-data/references/rag-references.txt`
+(ou `chapitreNN/rag-references-chNN.txt`). Format : un paragraphe par référence, une ligne vide entre deux ;
+une ligne « 16-33 » suivie du titre du paragraphe ouvre les références de ce paragraphe ; les références
+placées avant le premier numéro sont les références générales. Sous chaque réponse, l'appli affiche les
+références des paragraphes cités par Claude (ou, à défaut, des paragraphes retrouvés). C'est gratuit :
+rien n'est envoyé à Claude.
+
 Facultatif : une image de la couverture nommée `couverture.png` (ou `.jpg`) placée directement dans
 `~/immuno-data/` s'affiche à côté de la référence du livre, sous le titre de la page.
 
