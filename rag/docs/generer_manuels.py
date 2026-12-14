@@ -147,6 +147,10 @@ pose directement.</li>
 <li><b>Figures citées</b> <em class="ui">(Cited figures)</em> montre les figures citées avec leur légende ;
 <b>Voir … en taille réelle</b> les agrandit.</li>
 <li><b>Définitions utilisées (glossaire)</b> liste les entrées du glossaire utilisées.</li>
+<li><b>Références du livre pour les paragraphes cités</b> <em class="ui">(Book references for the cited sections)</em>
+liste, paragraphe par paragraphe, les références bibliographiques du livre pour les sections citées dans la réponse
+(ou, à défaut, pour les sections retrouvées). Un clic sur un paragraphe les déplie. Gratuit : rien n’est envoyé à
+Claude.</li>
 <li><b>Voir les extraits envoyés à Claude</b> <em class="ui">(Show the excerpts sent to Claude)</em> affiche les
 passages du livre que Claude a lus : c’est là qu’on vérifie une réponse.</li>
 </ol>
@@ -184,7 +188,8 @@ décochez-la pour une question déjà en anglais. Utile pour comprendre pourquoi
 20 centimes pour le chapitre 16). Le résumé est enregistré : si quelqu’un l’a déjà demandé, il s’affiche
 gratuitement. N’utilisez <b>Refaire le résumé (payant)</b> que si le résumé enregistré ne convient pas.</p>
 <p><b>Glossaire</b> <em class="ui">(Glossary)</em> permet de chercher un terme, ou un mot dans les définitions,
-dans le glossaire du livre. Gratuit, sans Claude.</p>
+dans le glossaire du livre, complété par les définitions que Francis y ajoute (par exemple eQTL ou SMR).
+Gratuit, sans Claude. Pour proposer une définition, envoyez-la à Francis.</p>
 
 <h2>Les onglets de génétique</h2>
 <p>Ces deux onglets relient le livre aux données génétiques humaines. Ils sont gratuits : aucun appel à Claude,
@@ -281,6 +286,9 @@ work?”, then click <b>Ask</b>.</li>
 <li><b>Go further</b> suggests three follow-up questions: one click asks them.</li>
 <li><b>Cited figures</b> shows the cited figures with their legends; <b>Show … at full size</b> enlarges them.</li>
 <li><b>Definitions used (glossary)</b> lists the glossary entries used.</li>
+<li><b>Book references for the cited sections</b> lists, section by section, the book’s bibliographic references
+for the sections cited in the answer (or, failing that, for the sections found). Click a section to expand it.
+Free: nothing is sent to Claude.</li>
 <li><b>Show the excerpts sent to Claude</b> displays the passages of the book Claude read: this is where you check
 an answer.</li>
 </ol>
@@ -316,8 +324,9 @@ passage.</p>
 chapter: the estimated cost shows before you click (about 20 cents for chapter 16). The summary is saved: if
 someone already asked for it, it shows for free. Use <b>Summarize again (paid)</b> only if the saved summary does
 not suit you.</p>
-<p><b>Glossary</b> lets you search the book’s glossary for a term, or a word in the definitions. Free, no
-Claude.</p>
+<p><b>Glossary</b> lets you search the book’s glossary for a term, or a word in the definitions, along with the
+definitions Francis adds to it (for example eQTL or SMR). Free, no Claude. To suggest a definition, send it to
+Francis.</p>
 
 <h2>The genetics tabs</h2>
 <p>These two tabs link the book to human genetic data. They are free: no Claude call, except the
