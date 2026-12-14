@@ -31,6 +31,7 @@ DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 TEXTES = {
     "Français": {
         "titre": "🧬 Questions-réponses en immunobiologie",
+        "manuel": "Manuel d'utilisation (PDF)",
         "sous_titre": "Réponses tirées du texte et des figures du livre",
         "source": "Source : {titre}",
         "livre": "Titre du livre",
@@ -143,6 +144,36 @@ TEXTES = {
         "smr_graphe": "Gènes retenus (SMR + colocalisation) par type cellulaire",
         "smr_genes": "Gènes retenus",
         "smr_gene": "Détail d'un gène",
+        "aide_graphe": "Chaque barre est un type de cellule immunitaire. Sa longueur = nombre de gènes dont "
+                       "l'expression dans ce type de cellule semble expliquer le trait, c'est-à-dire qui passent "
+                       "les deux tests : SMR significatif (p_smr sous le seuil de Bonferroni) ET colocalisation "
+                       "PP.H4 ≥ 0,8. Plus la barre est longue, plus ce type de cellule paraît important pour le "
+                       "trait. Survolez une barre pour voir aussi le nombre de gènes qui passent un seul des tests.",
+        "aide_genes": "Les gènes qui passent les deux tests (SMR + colocalisation) dans au moins un type de "
+                      "cellule. « Un gène par ligne » regroupe les cellules dans la colonne cell_types ; "
+                      "« Gène × type cellulaire » donne une ligne par paire.",
+        "aide_detail": "Choisissez un gène pour voir ses résultats dans chaque type de cellule où il ressort, "
+                       "puis demandez à Claude de l'expliquer avec le livre.",
+        "col_symbol": "Nom du gène.",
+        "col_gene": "Identifiant Ensembl du gène (ENSG…).",
+        "col_cell_type": "Type de cellule immunitaire (TenK10K).",
+        "col_cell_types": "Types de cellules où le gène passe les deux tests.",
+        "col_top_snp": "Variant (chromosome:position, GRCh38) qui règle le plus l'expression du gène ; c'est lui qui sert au test SMR.",
+        "col_b_smr": "Effet estimé du niveau d'expression du gène sur le trait. Négatif : moins le gène est exprimé, "
+                     "plus le risque (ou la valeur) est élevé. Positif : l'inverse.",
+        "col_p_smr": "p-valeur du test SMR. Plus elle est petite, plus le lien gène → trait est solide. "
+                     "Seuil retenu : 0,05 divisé par le nombre de tests (Bonferroni).",
+        "col_pp_h4": "Probabilité (0 à 1) que l'expression du gène et le trait soient dus au MÊME variant. "
+                     "≥ 0,8 : colocalisation forte.",
+        "col_p_eqtl": "p-valeur de l'effet du variant sur l'expression du gène (eQTL).",
+        "col_p_gwas": "p-valeur de l'effet du même variant sur le trait (GWAS).",
+        "col_best_p_smr": "Meilleure p-valeur SMR du gène, tous types de cellules confondus.",
+        "col_n_cell_types": "Nombre de types de cellules où le gène passe les deux tests.",
+        "col_direction": "Sens de l'effet : le risque monte quand l'expression monte (↑) ou quand elle baisse (↓).",
+        "smr_filtre": "Filtrer (gène ou type cellulaire, ex. IL7 ou CD4_TCM)",
+        "smr_vue": "Affichage",
+        "smr_vue_gene": "Un gène par ligne",
+        "smr_vue_ligne": "Gène × type cellulaire",
         "smr_expliquer": "Expliquer avec le livre",
         "smr_explique": "Question envoyée : la réponse s'affiche dans l'onglet « Question ».",
         "smr_question": "Dans mon analyse génétique (SMR + colocalisation entre les eQTL TenK10K et le GWAS « {trait} »), "
@@ -171,6 +202,7 @@ TEXTES = {
     },
     "English": {
         "titre": "🧬 Immunobiology Q&A",
+        "manuel": "User guide (PDF)",
         "sous_titre": "Answers drawn from the book's text and figures",
         "source": "Source: {titre}",
         "livre": "Book title",
@@ -282,6 +314,36 @@ TEXTES = {
         "smr_graphe": "Genes kept (SMR + colocalisation) per cell type",
         "smr_genes": "Genes kept",
         "smr_gene": "Gene details",
+        "aide_graphe": "Each bar is an immune cell type. Its length = number of genes whose expression in that "
+                       "cell type seems to explain the trait, i.e. that pass both tests: significant SMR "
+                       "(p_smr below the Bonferroni threshold) AND colocalisation PP.H4 ≥ 0.8. The longer the bar, "
+                       "the more important this cell type looks for the trait. Hover a bar to also see how many "
+                       "genes pass only one of the tests.",
+        "aide_genes": "Genes that pass both tests (SMR + colocalisation) in at least one cell type. "
+                      "“One gene per row” groups the cells in the cell_types column; "
+                      "“Gene × cell type” gives one row per pair.",
+        "aide_detail": "Choose a gene to see its results in each cell type where it stands out, "
+                       "then ask Claude to explain it with the book.",
+        "col_symbol": "Gene name.",
+        "col_gene": "Ensembl gene id (ENSG…).",
+        "col_cell_type": "Immune cell type (TenK10K).",
+        "col_cell_types": "Cell types where the gene passes both tests.",
+        "col_top_snp": "Variant (chromosome:position, GRCh38) with the strongest effect on the gene's expression; it is used for the SMR test.",
+        "col_b_smr": "Estimated effect of the gene's expression level on the trait. Negative: the lower the expression, "
+                     "the higher the risk (or value). Positive: the opposite.",
+        "col_p_smr": "SMR test p-value. The smaller, the stronger the gene → trait link. "
+                     "Threshold used: 0.05 divided by the number of tests (Bonferroni).",
+        "col_pp_h4": "Probability (0 to 1) that gene expression and the trait are driven by the SAME variant. "
+                     "≥ 0.8: strong colocalisation.",
+        "col_p_eqtl": "p-value of the variant's effect on gene expression (eQTL).",
+        "col_p_gwas": "p-value of the same variant's effect on the trait (GWAS).",
+        "col_best_p_smr": "Best SMR p-value of the gene, across all cell types.",
+        "col_n_cell_types": "Number of cell types where the gene passes both tests.",
+        "col_direction": "Direction: risk goes up when expression goes up (↑) or down (↓).",
+        "smr_filtre": "Filter (gene or cell type, e.g. IL7 or CD4_TCM)",
+        "smr_vue": "View",
+        "smr_vue_gene": "One gene per row",
+        "smr_vue_ligne": "Gene × cell type",
         "smr_expliquer": "Explain with the book",
         "smr_explique": "Question sent: the answer appears in the “Question” tab.",
         "smr_question": "In my genetic analysis (SMR + colocalisation between TenK10K eQTLs and the “{trait}” GWAS), "
@@ -326,6 +388,11 @@ with st.sidebar:
 T = TEXTES[langue]
 
 with st.sidebar:
+    # Manuel d'utilisation en PDF, dans la langue choisie (rag/docs/generer_manuels.py le refait).
+    manuel = Path(__file__).parent / "docs" / ("manuel-fr.pdf" if langue == "Français" else "manual-en.pdf")
+    if manuel.exists():
+        st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
+                           on_click="ignore", icon="📘", width="stretch")
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
 
 st.title(T["titre"])
@@ -463,13 +530,6 @@ tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr = st.tabs([T["onglet_question"], T[
                                                        T["onglet_cellules"], T["onglet_smr"]])
 
 
-def poser_question(q: str) -> None:
-    """Pose une question dans l'onglet Question (au prochain affichage de la page)."""
-    st.session_state["question"] = q
-    st.session_state["poser"] = True
-    st.session_state["smr_envoyee"] = True
-
-
 # Onglet Analyses génétiques : résultats de rag/smr.py, sans appel à Claude (sauf bouton « Expliquer »).
 with tab_smr:
     st.caption(T["smr_intro"])
@@ -478,38 +538,89 @@ with tab_smr:
         st.info(T["smr_aucune"].format(d=resultats_smr.dossier(dossier)))
     else:
         import altair as alt
-        nom_smr = st.selectbox(T["smr_choix"], noms_smr)
+        aide_smr = "\n\n".join(resultats_smr.description(dossier, n, langue) for n in noms_smr)
+        nom_smr = st.selectbox(T["smr_choix"], noms_smr, help=aide_smr)
+        st.caption(resultats_smr.description(dossier, nom_smr, langue))
         res_smr = resultats_smr.charger(dossier, nom_smr)
-        if st.session_state.pop("smr_envoyee", False):
-            st.success(T["smr_explique"])
         retenus = resultats_smr.meilleurs(res_smr)
         compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
                   .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
                                             kept=("retenu", "sum"))
                   .sort_values("kept", ascending=False).reset_index())
-        st.markdown(f"**{T['smr_graphe']}**")
+        st.markdown(f"**{T['smr_graphe']}**", help=T["aide_graphe"])
         st.altair_chart(alt.Chart(compte).mark_bar().encode(
             x=alt.X("kept:Q", title=None), y=alt.Y("cell_type:N", sort="-x", title=None),
             tooltip=["cell_type", "kept", "smr", "coloc"]).properties(height=max(250, 18 * len(compte))),
             width="stretch")
         genes = resultats_smr.par_gene(res_smr)
-        st.markdown(f"**{T['smr_genes']}** ({len(genes)})")
-        st.dataframe(genes, hide_index=True, width="stretch",
-                     column_config={"best_p_smr": st.column_config.NumberColumn(format="%.1e")})
+        st.markdown(f"**{T['smr_genes']}** ({len(genes)})", help=T["aide_genes"])
+
+        def colonnes_aide(cols) -> dict:
+            """Bulles d'aide des colonnes (survol du titre), et format des p-valeurs."""
+            conf = {}
+            for c in cols:
+                aide = T.get(f"col_{c}")
+                if c.startswith("p_") or c == "best_p_smr":
+                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
+                elif c in ("b_smr", "pp_h4"):
+                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.2f")
+                elif aide:
+                    conf[c] = st.column_config.Column(c, help=aide)
+            return conf
+        c1, c2 = st.columns([2, 3])
+        filtre_smr = c1.text_input(T["smr_filtre"], key="filtre_smr").strip().lower()
+        vue = c2.radio(T["smr_vue"], [T["smr_vue_gene"], T["smr_vue_ligne"]], horizontal=True)
+        if vue == T["smr_vue_gene"]:
+            tableau = genes
+            if filtre_smr:
+                tableau = genes[genes["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                | genes["cell_types"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
+        else:
+            # Une ligne par gène × type cellulaire (comme dans le fichier de log).
+            tableau = retenus[["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4"]]
+            if filtre_smr:
+                tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                  | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
+            st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
         if not genes.empty:
-            gene = st.selectbox(T["smr_gene"], list(genes["symbol"]))
+            gene = st.selectbox(T["smr_gene"], list(genes["symbol"]), help=T["aide_detail"])
             lignes = retenus[retenus["symbol"] == gene]
-            st.dataframe(lignes[["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4",
-                                 "p_eqtl", "p_gwas"]], hide_index=True, width="stretch",
-                         column_config={c: st.column_config.NumberColumn(format="%.2e")
-                                        for c in ("p_smr", "p_eqtl", "p_gwas")})
+            detail = lignes[["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4", "p_eqtl", "p_gwas"]]
+            st.dataframe(detail, hide_index=True, width="stretch", column_config=colonnes_aide(detail.columns))
             meilleur = lignes.iloc[0]
             q = T["smr_question"].format(
                 trait=nom_smr, gene=gene, cellules=", ".join(dict.fromkeys(lignes["cell_type"])),
                 sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
                 b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
             st.caption(q)
-            st.button(T["smr_expliquer"], type="primary", on_click=poser_question, args=(q,))
+            # La réponse s'affiche ici même, sous le bouton (et reste affichée ensuite).
+            cle_rep = f"smr_rep_{nom_smr}_{gene}"
+            if st.button(T["smr_expliquer"], type="primary"):
+                cl = client(cle or None)
+                try:
+                    with st.spinner(T["recherche"]):
+                        usage_s: dict = {}
+                        requete_s = requete_anglaise(cl, q, usage_s)
+                        trouves_s = rechercher(index, requete_s, k,
+                                               index_glossaire if avec_glossaire else None,
+                                               vect=vect, vect_glossaire=vect_glossaire, reranker=reranker)
+                    st.subheader(T["reponse"])
+                    texte_s = st.write_stream(repondre(cl, q, trouves_s, langue, nb_images, titre, [], usage_s))
+                    st.session_state[cle_rep] = (texte_s, usage_s)
+                except anthropic.AuthenticationError:
+                    st.error(T["err_cle"])
+                except anthropic.APIConnectionError:
+                    st.error(T["err_connexion"])
+                except anthropic.APIStatusError as e:
+                    st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+                except TypeError:
+                    st.error(T["err_sans_cle"])
+            elif cle_rep in st.session_state:
+                st.subheader(T["reponse"])
+                st.markdown(st.session_state[cle_rep][0])
+            if cle_rep in st.session_state:
+                st.caption(texte_cout(st.session_state[cle_rep][1]))
 
 
 @st.cache_data(show_spinner=False)

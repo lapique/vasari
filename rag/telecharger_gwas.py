@@ -84,6 +84,23 @@ def chercher_article(pmid: str, brut: bool = False) -> None:
     print("\n".join(sorted(lignes)) or "Aucune étude trouvée pour cet article.")
 
 
+def etudes_du_trait(texte: str) -> list[dict]:
+    """Toutes les études (brutes) d'un trait EFO, trouvé par son nom (exact si possible)."""
+    url_t = f"{API}/efo-traits?{urllib.parse.urlencode({'trait': texte, 'size': 10}, quote_via=urllib.parse.quote)}"
+    traits = _elements(_json(url_t))
+    exacts = [t for t in traits if _champ(t, "efo_trait", "trait", "label").lower() == texte.strip().lower()]
+    traits = exacts or traits[:3]
+    res, vus = [], set()
+    for t in traits:
+        i = _champ(t, "efo_id", "short_form", "shortForm", "id")
+        for e in (_etudes({"efo_id": i}, False) if i else []):
+            acc = _champ(e, "accession_id", "accessionId")
+            if acc and acc not in vus:
+                vus.add(acc)
+                res.append(e)
+    return res
+
+
 def chercher(texte: str, brut: bool = False) -> None:
     """Études d'un trait, celles avec statistiques complètes d'abord.
     Essaie plusieurs façons d'interroger l'API (identifiant EFO, libellé EFO, trait publié).

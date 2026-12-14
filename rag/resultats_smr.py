@@ -50,6 +50,53 @@ def par_gene(df: pd.DataFrame, pp_h4: float = SEUIL_PP_H4) -> pd.DataFrame:
     return res.sort_values("best_p_smr").reset_index()
 
 
+# ---------- Description de chaque analyse (bulle d'aide « ? ») ----------
+
+# Études connues, par accession GWAS Catalog. Les nouvelles analyses ont aussi un description.json
+# écrit par smr.py (fichier GWAS, accession, type, description facultative).
+ETUDES = {
+    "GCST004132": {
+        "Français": "**maladie de Crohn**, une maladie inflammatoire chronique de l'intestin "
+                    "(de Lange 2017, plusieurs dizaines de milliers de malades et témoins européens, GCST004132)",
+        "English": "**Crohn's disease**, a chronic inflammatory bowel disease "
+                   "(de Lange 2017, tens of thousands of European cases and controls, GCST004132)",
+    },
+    "GCST90002388": {
+        "Français": "**nombre de lymphocytes dans le sang**, mesuré chez 408 000 Britanniques de l'UK Biobank "
+                    "(Vuckovic 2020, GCST90002388)",
+        "English": "**blood lymphocyte count**, measured in 408,000 British UK Biobank participants "
+                   "(Vuckovic 2020, GCST90002388)",
+    },
+}
+NOMS_CONNUS = {"crohn": "GCST004132", "lymphocytes": "GCST90002388"}
+INTRO = {
+    "Français": "croise les eQTL de 28 types de cellules immunitaires (TenK10K) avec un GWAS : ",
+    "English": "crosses eQTLs of 28 immune cell types (TenK10K) with a GWAS: ",
+}
+
+
+def description(racine: str | Path, nom: str, langue: str = "English") -> str:
+    """Une phrase qui dit ce que croise l'analyse `nom`, dans la langue de l'interface."""
+    import json
+    import re
+    langue = langue if langue in INTRO else "English"
+    infos = {}
+    f = dossier(racine) / nom / "description.json"
+    if f.exists():
+        try:
+            infos = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            infos = {}
+    if infos.get("description"):
+        return f"**{nom}** : {infos['description']}"
+    acc = infos.get("accession") or NOMS_CONNUS.get(nom)
+    if acc in ETUDES:
+        return f"**{nom}** {INTRO[langue]}{ETUDES[acc][langue]}."
+    gwas = infos.get("gwas", "")
+    acc = acc or (re.search(r"GCST\d+", gwas).group(0) if re.search(r"GCST\d+", gwas) else "")
+    return f"**{nom}** {INTRO[langue]}{acc or Path(gwas).name or '?'}."
+
+
 # ---------- Outil pour Claude ----------
 
 def outil(noms: list[str]) -> dict:

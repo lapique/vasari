@@ -1,0 +1,167 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Immunobiology Q&amp;A</title><style>
+@page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #1f1f1f; }
+h1 { font-size: 20pt; margin: 0 0 2pt 0; }
+.date { color: #5f5f5f; margin-bottom: 12pt; }
+h2 { font-size: 13pt; margin: 16pt 0 6pt 0; border-bottom: 1px solid #dcdcd6; padding-bottom: 2pt; page-break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0; }
+tr { page-break-inside: avoid; }
+th, td { border: 1px solid #dcdcd6; padding: 4pt 6pt; vertical-align: top; text-align: left; }
+th { background: #f0f0ee; }
+.schema { page-break-inside: avoid; margin: 6pt 0; }
+.schema svg { display: block; width: 78%; height: auto; margin: 0 auto; }
+li { margin-bottom: 3pt; }
+em.ui { font-style: normal; color: #5f5f5f; }
+</style></head><body>
+<h1>Immunobiology Q&amp;A : manuel d’utilisation</h1>
+<div class="date">Décembre 2026</div>
+
+<p>Immunobiology Q&amp;A répond à vos questions d’immunologie à partir du texte et des figures de
+<i>Janeway’s Immunobiology, 10<sup>th</sup> edition</i> (Murphy, Weaver, Berg), en citant ses sources.
+Une question coûte quelques centimes.</p>
+
+<h2>Accès</h2>
+<ul>
+<li>Ouvrez <a href="https://sapelle.internet-box.ch/rag/">https://sapelle.internet-box.ch/rag/</a> dans votre
+navigateur et entrez le mot de passe que Francis vous a transmis.</li>
+<li>L’appli tourne sur le PC de Francis : si la page ne répond pas, c’est que le PC est éteint. Prévenez Francis.</li>
+<li>Le choix <b>Language / Langue</b>, en haut de la barre de gauche, passe l’interface en français. Ce manuel
+donne les noms français, suivis des noms anglais entre parenthèses.</li>
+<li>Vous pouvez poser vos questions en anglais ou en français. La langue de la réponse suit le choix
+Language / Langue (anglais par défaut), quelle que soit la langue de la question.</li>
+<li>La page a six onglets : <b>Question</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
+<b>Glossaire</b>, <b>Cellules immunitaires × traits</b> et <b>Analyses génétiques (SMR)</b>. La plupart du temps,
+seul l’onglet <b>Question</b> vous servira.</li>
+</ul>
+
+<h2>Comment ça marche</h2>
+<div class="schema"><svg viewBox="0 0 760 724" xmlns="http://www.w3.org/2000/svg" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">
+<defs><marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a9a90"/></marker></defs>
+<text x="24" y="34" font-size="15" font-weight="600" fill="#1f1f1f">Claude ne répond qu’à partir des passages retrouvés dans le livre</text>
+<rect x="24" y="140" width="712" height="336" rx="8" fill="#f0f0ee" stroke="#dcdcd6"/>
+<text x="40" y="162" font-weight="600" fill="#5f5f5f">Recherche sur le PC de Francis : gratuite</text>
+<g fill="none" stroke="#9a9a90" stroke-width="1.25"><path d="M220 92H250" marker-end="url(#fleche)"/><path d="M380 120V196" marker-end="url(#fleche)"/><path d="M380 180H144V196" marker-end="url(#fleche)"/><path d="M380 180H616V196" marker-end="url(#fleche)"/><path d="M144 268V300" marker-end="url(#fleche)"/><path d="M380 268V300" marker-end="url(#fleche)"/><path d="M262 372V404" marker-end="url(#fleche)"/><path d="M616 268V432H590" marker-end="url(#fleche)"/><path d="M380 460V516" marker-end="url(#fleche)"/><path d="M566 552H530" marker-end="url(#fleche)"/><path d="M380 588V628" marker-end="url(#fleche)"/></g>
+<rect x="40" y="64" width="180" height="56" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="130.0" y="88" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Votre question</text><text x="130.0" y="104" text-anchor="middle" fill="#5f5f5f">en anglais ou en français</text>
+<rect x="250" y="64" width="260" height="56" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="380.0" y="88" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Traduction en mots-clés</text><text x="380.0" y="104" text-anchor="middle" fill="#5f5f5f">anglais, par Claude (moins d’1 centime)</text>
+<rect x="40" y="196" width="208" height="72" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="144.0" y="220" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Mots-clés (BM25)</text><text x="144.0" y="236" text-anchor="middle" fill="#5f5f5f">passages qui contiennent</text><text x="144.0" y="252" text-anchor="middle" fill="#5f5f5f">les mêmes termes</text>
+<rect x="276" y="196" width="208" height="72" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="380.0" y="220" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Sens (vecteurs BGE-M3)</text><text x="380.0" y="236" text-anchor="middle" fill="#5f5f5f">passages proches par le sens</text><text x="380.0" y="252" text-anchor="middle" fill="#5f5f5f">même avec d’autres mots</text>
+<rect x="512" y="196" width="208" height="72" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="616.0" y="220" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Glossaire</text><text x="616.0" y="236" text-anchor="middle" fill="#5f5f5f">les 3 définitions</text><text x="616.0" y="252" text-anchor="middle" fill="#5f5f5f">les plus proches</text>
+<rect x="112" y="300" width="300" height="72" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="262.0" y="324" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Fusion puis reranker</text><text x="262.0" y="340" text-anchor="middle" fill="#5f5f5f">les deux classements fusionnés, puis</text><text x="262.0" y="356" text-anchor="middle" fill="#5f5f5f">les 40 premiers relus et reclassés</text>
+<rect x="170" y="404" width="420" height="56" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="380.0" y="428" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Ce que Claude reçoit</text><text x="380.0" y="444" text-anchor="middle" fill="#5f5f5f">8 extraits, légendes, 4 images de figures, 3 définitions</text>
+<rect x="230" y="516" width="300" height="72" rx="8" fill="#2f6fd6" fill-opacity="0.12" stroke="#2f6fd6" stroke-width="2"/><text x="380.0" y="540" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Claude Opus 5.5 rédige la réponse</text><text x="380.0" y="556" text-anchor="middle" fill="#1f1f1f">uniquement à partir de ce qu’il a reçu,</text><text x="380.0" y="572" text-anchor="middle" fill="#1f1f1f">en citant sections et figures</text>
+<rect x="566" y="508" width="170" height="88" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25" stroke-dasharray="5 4"/><text x="651.0" y="532" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Option GWAS</text><text x="651.0" y="548" text-anchor="middle" fill="#5f5f5f">GWAS Catalog, TenK10K</text><text x="651.0" y="564" text-anchor="middle" fill="#5f5f5f">et analyses SMR</text><text x="651.0" y="580" text-anchor="middle" fill="#5f5f5f">case à cocher, internet</text>
+<text x="392" y="612" fill="#5f5f5f">4 à 7 centimes par question</text>
+<rect x="170" y="628" width="420" height="72" rx="8" fill="white" stroke="#9a9a90" stroke-width="1.25"/><text x="380.0" y="652" text-anchor="middle" font-size="13" font-weight="600" fill="#1f1f1f">Votre réponse</text><text x="380.0" y="668" text-anchor="middle" fill="#5f5f5f">texte cité : [section 16-7], [Fig. 16.10]</text><text x="380.0" y="684" text-anchor="middle" fill="#5f5f5f">figures citées, coût réel, 3 questions de suivi</text>
+</svg></div>
+<p>Toute la recherche se fait sur le PC de Francis et ne coûte rien ; seules la traduction et la rédaction de la
+réponse appellent Claude. Les chiffres (8 extraits, 4 images) se règlent dans la barre de gauche.</p>
+
+<h2>Poser une question (onglet Question)</h2>
+<ol>
+<li>Tapez votre question dans <b>Votre question</b> <em class="ui">(Your question)</em>, par exemple « Comment
+fonctionnent les vaccins conjugués ? », puis cliquez sur <b>Demander</b> <em class="ui">(Ask)</em>.</li>
+<li>La ligne <b>Recherche effectuée avec</b> <em class="ui">(Search query)</em> montre les mots-clés anglais que
+Claude a tirés de votre question pour chercher dans le livre.</li>
+<li>La <b>Réponse</b> <em class="ui">(Answer)</em> s’écrit au fil de l’eau. Chaque affirmation porte sa source :
+[section 16-7], [Fig. 16.10], [chapitre 16], [Glossary: terme] ou [GWAS: GCST…].</li>
+<li>Sous la réponse, une ligne donne le coût réel de la question en dollars.</li>
+<li><b>Pour aller plus loin</b> <em class="ui">(Go further)</em> propose trois questions de suivi : un clic les
+pose directement.</li>
+<li><b>Figures citées</b> <em class="ui">(Cited figures)</em> montre les figures citées avec leur légende ;
+<b>Voir … en taille réelle</b> les agrandit.</li>
+<li><b>Définitions utilisées (glossaire)</b> liste les entrées du glossaire utilisées.</li>
+<li><b>Voir les extraits envoyés à Claude</b> <em class="ui">(Show the excerpts sent to Claude)</em> affiche les
+passages du livre que Claude a lus : c’est là qu’on vérifie une réponse.</li>
+</ol>
+<p>Claude ne répond qu’à partir des extraits qu’on lui donne. Si la réponse dit que le livre n’en parle pas,
+reformulez avec les termes du livre ou augmentez le <b>Nombre d’extraits envoyés à Claude</b>.</p>
+
+<h2>Réglages de la barre de gauche</h2>
+<p>Les réglages par défaut conviennent à presque toutes les questions. Ils ne valent que pour votre onglet de
+navigateur.</p>
+<table>
+<tr><th>Réglage</th><th>Ce qu’il fait</th><th>Par défaut</th><th>Coût</th></tr>
+<tr><td>Chapitres où chercher <em class="ui">(Chapters to search)</em></td><td>Limite la recherche à certains chapitres (1 à 16 indexés)</td><td>Tous</td><td>Gratuit</td></tr>
+<tr><td>Chercher aussi dans le glossaire <em class="ui">(Also search the glossary)</em></td><td>Ajoute les 3 définitions du glossaire les plus proches de la question</td><td>Coché</td><td>Gratuit</td></tr>
+<tr><td>Consulter aussi le GWAS Catalog <em class="ui">(Also consult the GWAS Catalog)</em></td><td>Claude peut interroger le GWAS Catalog (EBI), les colocalisations TenK10K et les analyses SMR pour une question sur un gène, un variant rs…, une maladie ou un trait</td><td>Décoché</td><td>+1 à 3 centimes par question qui s’en sert</td></tr>
+<tr><td>Recherche aussi par le sens (vecteurs) <em class="ui">(Also search by meaning)</em></td><td>Ajoute une recherche par le sens (modèle BGE-M3 sur la carte graphique) à la recherche par mots-clés</td><td>Coché</td><td>Gratuit</td></tr>
+<tr><td>Reclasser les passages (reranker) <em class="ui">(Re-rank passages)</em></td><td>Un second modèle relit les 40 meilleurs passages avec la question et les reclasse finement</td><td>Coché</td><td>Gratuit</td></tr>
+<tr><td>Clé API Anthropic (facultatif) <em class="ui">(Anthropic API key)</em></td><td>Laissez vide : la clé de Francis est déjà configurée</td><td>Vide</td><td>—</td></tr>
+<tr><td>Taille des figures (%) <em class="ui">(Figure size)</em></td><td>Taille d’affichage des figures citées</td><td>60 %</td><td>Gratuit</td></tr>
+<tr><td>Figures montrées à Claude (images) <em class="ui">(Figures shown to Claude)</em></td><td>Nombre d’images de figures que Claude regarde en plus des légendes (0 à 8)</td><td>4</td><td>0,1 à 0,3 centime par image</td></tr>
+<tr><td>Nombre d’extraits envoyés à Claude <em class="ui">(Number of excerpts sent to Claude)</em></td><td>Nombre de passages du livre envoyés à Claude (3 à 15)</td><td>8</td><td>Un peu plus par extrait</td></tr>
+</table>
+<p>En bas de la barre, une ligne indique le modèle de recherche utilisé (« BAAI/bge-m3 sur la carte graphique »).
+Si la carte graphique n’est pas disponible, la case du reranker disparaît et la recherche passe sur un petit
+modèle : les réponses restent bonnes, un peu moins précises.</p>
+
+<h2>Les autres onglets du livre</h2>
+<p><b>Comparer les recherches</b> <em class="ui">(Compare searches)</em> montre, pour une question, les passages
+trouvés par chaque méthode côte à côte : mots-clés seuls (BM25), sens seul (vecteurs), hybride et, si le reranker
+est actif, après reranker (c’est cette colonne qui sert aux réponses). Une pastille indique l’origine de chaque
+passage : vert, trouvé par les deux méthodes ; bleu, seulement par le sens ; orange, seulement par les mots-clés.
+Claude n’écrit pas de réponse. La case <b>Traduire d’abord en anglais avec Claude</b> coûte moins d’un centime ;
+décochez-la pour une question déjà en anglais. Utile pour comprendre pourquoi une réponse a raté un passage.</p>
+<p><b>Résumé de chapitre</b> <em class="ui">(Chapter summary)</em> fait résumer un chapitre entier par Claude
+(texte et légendes, sans les images). Choisissez le chapitre : le coût estimé s’affiche avant le clic (environ
+20 centimes pour le chapitre 16). Le résumé est enregistré : si quelqu’un l’a déjà demandé, il s’affiche
+gratuitement. N’utilisez <b>Refaire le résumé (payant)</b> que si le résumé enregistré ne convient pas.</p>
+<p><b>Glossaire</b> <em class="ui">(Glossary)</em> permet de chercher un terme, ou un mot dans les définitions,
+dans le glossaire du livre. Gratuit, sans Claude.</p>
+
+<h2>Les onglets de génétique</h2>
+<p>Ces deux onglets relient le livre aux données génétiques humaines. Ils sont gratuits : aucun appel à Claude,
+sauf le bouton <b>Expliquer avec le livre</b>.</p>
+<p><b>Cellules immunitaires × traits</b> <em class="ui">(Immune cells × traits)</em> affiche les colocalisations
+publiées par TenK10K entre les eQTL de 28 types de cellules immunitaires (1 925 personnes) et des traits GWAS.</p>
+<ul>
+<li>Le curseur <b>Seuil PP.H4</b> fixe la probabilité minimale qu’un même variant agisse sur l’expression du gène
+et sur le trait (0,5 par défaut).</li>
+<li>Le classement montre les traits qui ont le plus de gènes colocalisés, et la carte les répartit par type
+cellulaire.</li>
+<li><b>Chercher un gène</b> (par exemple IL7R) liste les traits et les cellules où ce gène colocalise.</li>
+</ul>
+<p><b>Analyses génétiques (SMR)</b> <em class="ui">(Genetic analyses)</em> montre les analyses SMR et de
+colocalisation faites par Francis : eQTL TenK10K × un GWAS (maladie de Crohn, nombre de lymphocytes ; d’autres
+viendront).</p>
+<ul>
+<li><b>Analyse</b> choisit l’analyse. Le graphique donne le nombre de gènes retenus par type cellulaire.</li>
+<li>Un gène est retenu quand le test SMR est significatif après correction de Bonferroni et que la
+colocalisation atteint PP.H4 ≥ 0,8.</li>
+<li><b>Détail d’un gène</b> affiche les chiffres d’un gène. <b>Expliquer avec le livre</b> pose la question
+correspondante dans l’onglet <b>Question</b> (coût d’une question normale).</li>
+<li>Le test HEIDI n’est pas encore fait : un signal peut venir de deux variants voisins plutôt que d’un seul.
+À garder en tête avant de conclure.</li>
+</ul>
+
+<h2>Coûts</h2>
+<p>Chaque appel à Claude est payé à l’usage par Francis, sur l’API d’Anthropic (modèle Claude Opus 5.5).
+Le coût réel s’affiche après chaque réponse.</p>
+<table>
+<tr><th>Action</th><th>Coût approximatif</th></tr>
+<tr><td>Une question (onglet Question)</td><td>4 à 7 centimes</td></tr>
+<tr><td>Une question avec le GWAS Catalog</td><td>1 à 3 centimes de plus</td></tr>
+<tr><td>Chaque figure montrée à Claude</td><td>0,1 à 0,3 centime</td></tr>
+<tr><td>Résumé d’un chapitre (première fois)</td><td>environ 20 centimes</td></tr>
+<tr><td>Relire un résumé enregistré</td><td>gratuit</td></tr>
+<tr><td>Comparer les recherches, avec traduction</td><td>moins d’un centime</td></tr>
+<tr><td>Glossaire, Cellules immunitaires × traits, Analyses génétiques (SMR)</td><td>gratuit</td></tr>
+</table>
+<p>La recherche dans le livre (mots-clés, vecteurs, reranker) tourne sur le PC de Francis et ne coûte rien.</p>
+
+<h2>Conseils et limites</h2>
+<ul>
+<li>Posez des questions précises (un mécanisme, une cellule, une molécule) plutôt que « parle-moi de l’immunité
+innée ». Pour une vue d’ensemble, préférez <b>Résumé de chapitre</b>.</li>
+<li>Utilisez le vocabulaire du livre : « class switching » trouve mieux que « changement d’isotype » si la
+recherche rate.</li>
+<li>Vérifiez les points importants dans <b>Voir les extraits envoyés à Claude</b> ou dans le livre, à la section
+citée.</li>
+<li>Claude ne connaît que les extraits retrouvés : une réponse peut être incomplète si le bon passage n’a pas été
+trouvé.</li>
+<li>Ne cochez <b>Consulter aussi le GWAS Catalog</b> que pour les questions de génétique humaine : c’est plus lent
+et un peu plus cher.</li>
+<li>Le texte et les figures de <i>Janeway’s Immunobiology, 10<sup>th</sup> edition</i> sont protégés par le droit
+d’auteur : ne les diffusez pas hors du groupe.</li>
+</ul>
+</body></html>
