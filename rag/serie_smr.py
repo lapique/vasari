@@ -33,8 +33,12 @@ BIOMARQUEURS = [
     ("globules_blancs", ["leukocyte count"], "nombre de globules blancs"),
 ]
 EXCLURE = re.compile(r"gene-based|cnv|structural|interaction| x |exome|rare|burden|conditional|"
-                     r"adjusted for|stratified|women|men only|female|male|pregnan|children|treated|medication",
+                     r"adjusted for|stratified|women|men only|female|male|pregnan|children|treated|medication|"
+                     r"minimum|maximum|particle|minus|ratio|percentage|variabilit",
                      re.I)
+# Études imposées quand le choix automatique n'est pas la mesure classique
+# (vérifié avec Francis le 14/12/2026).
+PREFERE = {"hdl": "GCST90451375"}  # HDL cholesterol levels, 599 249 Européens
 DOSSIER_GWAS = Path("~/immuno-data/gwas-sumstats").expanduser()
 
 
@@ -80,7 +84,13 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("action", choices=["montrer", "lancer"])
     p.add_argument("--seulement", default="", help="noms courts séparés par des virgules")
+    p.add_argument("--etude", action="append", default=[], metavar="NOM=GCST…",
+                   help="imposer une étude pour un biomarqueur (répétable)")
     a = p.parse_args()
+    prefere = dict(PREFERE)
+    for x in a.etude:
+        cle, _, acc = x.partition("=")
+        prefere[cle.strip()] = acc.strip()
     choix = [b for b in BIOMARQUEURS if not a.seulement or b[0] in a.seulement.split(",")]
     for nom, traits, desc in choix:
         print(f"\n== {nom} ({desc})", flush=True)
@@ -91,6 +101,9 @@ def main() -> None:
         if not c:
             print("   aucune étude européenne avec statistiques complètes trouvée")
             continue
+        voulu = prefere.get(nom)
+        if voulu:
+            c.sort(key=lambda x: tg._champ(x[1], "accession_id", "accessionId") != voulu)
         n, e = c[0]
         acc = tg._champ(e, "accession_id", "accessionId")
         trait = tg._champ(e, "disease_trait", "reported_trait")
