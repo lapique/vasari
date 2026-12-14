@@ -173,7 +173,7 @@ def _liens(url: str) -> list[str]:
 def _choisir(noms: list[str]) -> list[str]:
     """Le fichier de statistiques : .h.tsv.gz (harmonisé) en priorité, sinon un .tsv.gz GRCh38."""
     for test in (lambda n: n.endswith((".h.tsv.gz", ".h.tsv")),
-                 lambda n: n.endswith(".tsv.gz") and "38" in n,
+                 lambda n: n.endswith(".tsv.gz") and re.search(r"grch38|hg38|b38", n, re.I),
                  lambda n: n.endswith((".tsv.gz", ".txt.gz", ".tsv"))):
         choix = [n for n in noms if test(n)]
         if choix:
@@ -219,6 +219,26 @@ def _telecharger_complet(url: str, partiel: Path, essais: int = 8) -> None:
         raise OSError(f"téléchargement incomplet ({taille / 1e6:.0f} / {total / 1e6:.0f} Mo) : relancez la commande")
 
 
+def telecharger_meta(acc: str, dossier: Path) -> None:
+    """Fichiers de métadonnées (…-meta.yaml : version du génome, etc.), petits."""
+    base = dossier_ftp(acc)
+    for sous in ("", "/harmonised"):
+        try:
+            noms = _liens(base + sous)
+        except Exception:
+            continue
+        for n in noms:
+            if n.endswith((".yaml", ".yml")) and not (dossier / n).exists():
+                try:
+                    req = urllib.request.Request(f"{base}{sous}/{n}", headers=ENTETE)
+                    with urllib.request.urlopen(req, timeout=60) as r:
+                        contenu = r.read()
+                    dossier.mkdir(parents=True, exist_ok=True)
+                    (dossier / n).write_bytes(contenu)
+                except Exception as e:
+                    print(f"  (métadonnées {n} non téléchargées : {e})")
+
+
 def telecharger(acc: str, dossier: Path) -> None:
     base = dossier_ftp(acc)
     try:
@@ -237,6 +257,7 @@ def telecharger(acc: str, dossier: Path) -> None:
                 print("  ", base + "/" + f)
             return
     dossier.mkdir(parents=True, exist_ok=True)
+    telecharger_meta(acc, dossier)
     for f in fichiers:
         cible = dossier / f
         if cible.exists():

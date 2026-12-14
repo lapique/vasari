@@ -16,6 +16,7 @@ import gzip
 import re
 import subprocess
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -112,6 +113,9 @@ def main() -> None:
             print("   déjà analysé")
             continue
         c = candidats(traits)
+        if not c:  # l'API répond parfois vide : on réessaie une fois
+            time.sleep(30)
+            c = candidats(traits)
         if not c:
             print("   aucune étude européenne avec statistiques complètes trouvée")
             continue
@@ -141,6 +145,7 @@ def main() -> None:
         if not f:
             print("   téléchargement impossible, on passe au suivant")
             continue
+        tg.telecharger_meta(acc, DOSSIER_GWAS)
         description = f"{desc} : {trait}, {n:,} Européens ({acc})".replace(",", " ")
         subprocess.run([sys.executable, str(Path(__file__).parent / "smr.py"), str(f), "--nom", nom,
                         "--type", "quant", "--description", description])

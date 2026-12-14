@@ -19,6 +19,7 @@ Résultats : ~/immuno-data/.smr/<nom>/<type cellulaire>.csv, puis resultats.csv 
 from __future__ import annotations
 
 import argparse
+import re
 import io
 import sys
 import time
@@ -47,6 +48,7 @@ COLONNES_GWAS = {
     "odds_ratio": ["hm_odds_ratio", "odds_ratio", "OR"],
     "se": ["standard_error", "se", "SE"],
     "p": ["p_value", "pval", "p", "P"],
+    "mlog10p": ["neg_log_10_p_value", "LOG10P", "mlog10p"],
 }
 
 
@@ -61,8 +63,23 @@ URL_CHAINE = "http://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38
 
 
 def build_du_fichier(chemin: Path, entete: list[str]) -> int:
-    """38 si le fichier est harmonisé (colonnes hm_…) ou porte « 38 » dans son nom, sinon 37."""
-    if any(c.startswith("hm_") for c in entete) or "38" in chemin.name:
+    """Version du génome (37 ou 38) des positions du fichier GWAS.
+
+    1) colonnes hm_… (harmonisé par le GWAS Catalog) → 38 ;
+    2) fichier de métadonnées du GWAS Catalog à côté (…-meta.yaml, « genome_assembly ») ;
+    3) GRCh38 / hg38 / b38 dans le nom → 38 ; sinon 37.
+    """
+    if any(c.startswith("hm_") for c in entete):
+        return 38
+    acc = re.search(r"GCST\d+", chemin.name)
+    if acc:
+        for meta in sorted(chemin.parent.glob(f"*{acc.group()}*.y*ml")):
+            m = re.search(r"genome_assembly\s*:\s*['\"]?(\w+)", meta.read_text(errors="ignore"))
+            if m:
+                version = 38 if re.search(r"38", m.group(1)) else 37
+                print(f"Génome d'après {meta.name} : {m.group(1)} → GRCh{version}", flush=True)
+                return version
+    if re.search(r"grch38|hg38|b38", chemin.name, re.I):
         return 38
     return 37
 
@@ -91,7 +108,9 @@ def lire_gwas(chemin: str | Path, build: int | None = None) -> pd.DataFrame:
     """GWAS ramené à : cle (chrom*1e9+pos), ea, oa, beta, se (allèles en majuscules)."""
     entete = pd.read_csv(chemin, sep="\t", nrows=0).columns.tolist()
     cols = {k: _trouver(entete, v) for k, v in COLONNES_GWAS.items()}
-    manque = [k for k in ("chrom", "pos", "ea", "oa", "p") if cols[k] is None]
+    manque = [k for k in ("chrom", "pos", "ea", "oa") if cols[k] is None]
+    if cols["p"] is None and cols["mlog10p"] is None:
+        manque.append("p")
     if manque or (cols["beta"] is None and cols["odds_ratio"] is None):
         raise SystemExit(f"Colonnes introuvables dans le GWAS : {manque or 'beta/odds_ratio'}. En-tête : {entete}")
     utiles = [c for c in cols.values() if c]
@@ -102,7 +121,8 @@ def lire_gwas(chemin: str | Path, build: int | None = None) -> pd.DataFrame:
         "pos": pd.to_numeric(g[cols["pos"]], errors="coerce"),
         "ea": g[cols["ea"]].str.upper(),
         "oa": g[cols["oa"]].str.upper(),
-        "p": pd.to_numeric(g[cols["p"]], errors="coerce"),
+        "p": (pd.to_numeric(g[cols["p"]], errors="coerce") if cols["p"]
+              else 10.0 ** -pd.to_numeric(g[cols["mlog10p"]], errors="coerce")),
     })
     beta = pd.to_numeric(g[cols["beta"]], errors="coerce") if cols["beta"] else pd.Series(np.nan, index=g.index)
     if cols["odds_ratio"]:
