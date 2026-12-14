@@ -40,9 +40,9 @@ P1, P2, P12 = 1e-4, 1e-4, 1e-5
 
 COLONNES_GWAS = {
     "chrom": ["hm_chrom", "chromosome", "chr", "chrom", "CHR"],
-    "pos": ["hm_pos", "base_pair_location", "pos", "position", "bp", "BP"],
-    "ea": ["hm_effect_allele", "effect_allele", "a1", "A1", "alt"],
-    "oa": ["hm_other_allele", "other_allele", "a2", "A2", "ref"],
+    "pos": ["hm_pos", "base_pair_location", "pos", "position", "bp", "BP", "POS"],
+    "ea": ["hm_effect_allele", "effect_allele", "Tested_Allele", "a1", "A1", "alt"],
+    "oa": ["hm_other_allele", "other_allele", "Other_Allele", "a2", "A2", "ref"],
     "beta": ["hm_beta", "beta", "BETA", "b"],
     "odds_ratio": ["hm_odds_ratio", "odds_ratio", "OR"],
     "se": ["standard_error", "se", "SE"],
@@ -57,7 +57,37 @@ def _trouver(colonnes: list[str], noms: list[str]) -> str | None:
     return None
 
 
-def lire_gwas(chemin: str | Path) -> pd.DataFrame:
+URL_CHAINE = "http://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz"
+
+
+def build_du_fichier(chemin: Path, entete: list[str]) -> int:
+    """38 si le fichier est harmonisé (colonnes hm_…) ou porte « 38 » dans son nom, sinon 37."""
+    if any(c.startswith("hm_") for c in entete) or "38" in chemin.name:
+        return 38
+    return 37
+
+
+def vers_grch38(d: pd.DataFrame, dossier_chaine: Path) -> pd.DataFrame:
+    """Convertit les positions GRCh37 → GRCh38 (fichier de correspondance UCSC, téléchargé une fois)."""
+    from pyliftover import LiftOver
+    import urllib.request
+    chaine = dossier_chaine / "hg19ToHg38.over.chain.gz"
+    if not chaine.exists():
+        dossier_chaine.mkdir(parents=True, exist_ok=True)
+        print("Téléchargement du fichier de conversion GRCh37 → GRCh38 (UCSC)…", flush=True)
+        urllib.request.urlretrieve(URL_CHAINE, chaine)
+    lo = LiftOver(str(chaine))
+    print(f"Conversion des positions GRCh37 → GRCh38 ({len(d):,} variants)…".replace(",", " "), flush=True)
+    nouvelles = []
+    for c, p in zip(d["chrom"].to_numpy(), d["pos"].to_numpy()):
+        r = lo.convert_coordinate(f"chr{'X' if c == '23' else c}", int(p) - 1)
+        nouvelles.append(r[0][1] + 1 if r and r[0][0] == f"chr{'X' if c == '23' else c}" else np.nan)
+    d = d.assign(pos=nouvelles).dropna(subset=["pos"])
+    print(f"  {len(d):,} variants convertis".replace(",", " "), flush=True)
+    return d
+
+
+def lire_gwas(chemin: str | Path, build: int | None = None) -> pd.DataFrame:
     """GWAS ramené à : cle (chrom*1e9+pos), ea, oa, beta, se (allèles en majuscules)."""
     entete = pd.read_csv(chemin, sep="\t", nrows=0).columns.tolist()
     cols = {k: _trouver(entete, v) for k, v in COLONNES_GWAS.items()}
@@ -84,6 +114,10 @@ def lire_gwas(chemin: str | Path) -> pd.DataFrame:
     d["se"] = se.fillna(d["beta"].abs() / z_abs)
     d["chrom"] = d["chrom"].replace({"X": "23", "Y": "24"})
     d = d[d["chrom"].str.fullmatch(r"\d+", na=False)].dropna(subset=["pos", "beta", "se", "p"])
+    build = build or build_du_fichier(Path(chemin), entete)
+    if build == 37:
+        print("Positions en GRCh37 (fichier non harmonisé) : conversion vers GRCh38 comme TenK10K.", flush=True)
+        d = vers_grch38(d, Path("~/immuno-data/.liftover").expanduser())
     d = d[(d["se"] > 0)]
     d["cle"] = d["chrom"].astype(np.int64) * 1_000_000_000 + d["pos"].astype(np.int64)
     d = d.drop_duplicates("cle", keep=False)  # positions multialléliques : ambiguës, on les retire
@@ -206,6 +240,8 @@ def main() -> None:
     p.add_argument("--type", choices=["auto", "cc", "quant"], default="auto",
                    help="cc = maladie (cas/témoins), quant = mesure ; auto : cc si le GWAS donne des odds ratios")
     p.add_argument("--sortie", default="~/immuno-data/.smr")
+    p.add_argument("--build", type=int, choices=[37, 38], default=None,
+                   help="version du génome du GWAS (défaut : 38 si harmonisé ou « 38 » dans le nom, sinon 37)")
     p.add_argument("--description", default="",
                    help="phrase affichée dans la bulle d'aide de l'appli, ex. \"taux d'IgA sérique (Liu 2019)\"")
     a = p.parse_args()
@@ -213,7 +249,7 @@ def main() -> None:
     zip_eqtl = Path(a.zip).expanduser()
     if not zip_eqtl.exists():
         raise SystemExit(f"Zip TenK10K introuvable : {zip_eqtl}")
-    gwas = lire_gwas(Path(a.gwas).expanduser())
+    gwas = lire_gwas(Path(a.gwas).expanduser(), a.build)
     type_trait = a.type
     if type_trait == "auto":
         entete = pd.read_csv(Path(a.gwas).expanduser(), sep="\t", nrows=200)
