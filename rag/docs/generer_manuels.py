@@ -204,12 +204,19 @@ cellulaire.</li>
 <li><b>Chercher un gène</b> (par exemple IL7R) liste les traits et les cellules où ce gène colocalise.</li>
 </ul>
 <p><b>Analyses génétiques (SMR)</b> <em class="ui">(Genetic analyses)</em> montre les analyses SMR et de
-colocalisation faites par Francis : eQTL TenK10K × un GWAS (maladie de Crohn, nombre de lymphocytes ; d’autres
-viendront).</p>
+colocalisation faites par Francis : eQTL TenK10K × un GWAS publié. On y trouve la maladie de Crohn, le nombre de
+lymphocytes et sept biomarqueurs : tension artérielle, VO2max, cholestérol total, cholestérol HDL, triglycérides,
+urée sanguine et globules blancs.</p>
 <ul>
-<li><b>Analyse</b> choisit l’analyse. Le graphique donne le nombre de gènes retenus par type cellulaire.</li>
+<li><b>Analyse</b> choisit l’analyse ; sa bulle d’aide et la ligne en dessous décrivent le GWAS utilisé. Le
+graphique donne le nombre de gènes retenus par type cellulaire.</li>
 <li>Un gène est retenu quand le test SMR est significatif après correction de Bonferroni et que la
 colocalisation atteint PP.H4 ≥ 0,8.</li>
+<li>Le champ <b>Filtrer</b> réduit la liste à un gène ou un type cellulaire (par exemple IL7 ou CD4_TCM).
+<b>Affichage</b> montre un gène par ligne ou une ligne par gène × type cellulaire.</li>
+<li>Les petits « ? » à côté du graphique, des tableaux et de chaque colonne (top_snp, b_smr, p_smr, pp_h4…)
+expliquent chaque chiffre. Un b_smr négatif veut dire que moins le gène est exprimé, plus le risque ou la valeur du
+trait est élevé.</li>
 <li><b>Détail d’un gène</b> affiche les chiffres d’un gène. <b>Expliquer avec le livre</b> pose la question
 correspondante dans l’onglet <b>Question</b> (coût d’une question normale).</li>
 <li>Le test HEIDI n’est pas encore fait : un signal peut venir de deux variants voisins plutôt que d’un seul.
@@ -339,12 +346,18 @@ expression and the trait (0.5 by default).</li>
 <li>The ranking shows the traits with the most colocalised genes, and the map spreads them by cell type.</li>
 <li><b>Look up a gene</b> (e.g. IL7R) lists the traits and cells where that gene colocalises.</li>
 </ul>
-<p><b>Genetic analyses (SMR)</b> shows the SMR and colocalisation analyses run by Francis: TenK10K eQTLs × a GWAS
-(Crohn’s disease, lymphocyte count; more to come).</p>
+<p><b>Genetic analyses (SMR)</b> shows the SMR and colocalisation analyses run by Francis: TenK10K eQTLs × a
+published GWAS. They cover Crohn’s disease, lymphocyte count and seven biomarkers: blood pressure, VO2max, total
+cholesterol, HDL cholesterol, triglycerides, blood urea and white blood cells.</p>
 <ul>
-<li><b>Analysis</b> picks the analysis. The chart gives the number of genes kept per cell type.</li>
+<li><b>Analysis</b> picks the analysis; its help bubble and the line below describe the GWAS used. The chart
+gives the number of genes kept per cell type.</li>
 <li>A gene is kept when its SMR test is significant after Bonferroni correction and colocalisation reaches
 PP.H4 ≥ 0.8.</li>
+<li>The <b>Filter</b> box narrows the list to a gene or a cell type (e.g. IL7 or CD4_TCM). <b>View</b> shows one
+gene per row or one row per gene × cell type.</li>
+<li>The small “?” next to the chart, the tables and each column (top_snp, b_smr, p_smr, pp_h4…) explain each number.
+A negative b_smr means the lower the gene’s expression, the higher the risk or the trait’s value.</li>
 <li><b>Gene details</b> shows one gene’s numbers. <b>Explain with the book</b> asks the matching question in the
 <b>Question</b> tab (the cost of a normal question).</li>
 <li>The HEIDI test is not done yet: a signal may come from two nearby variants rather than one. Keep this in mind
