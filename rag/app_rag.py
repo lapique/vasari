@@ -24,7 +24,9 @@ from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu, raison_sans_gpu
-from recherche import Index, charger_chapitres, charger_glossaire, dossier_glossaire, dossiers_chapitres, numero_chapitre, texte_complet_chapitre  # noqa: E402
+from recherche import (Index, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
+                       dossier_glossaire, dossiers_chapitres, numero_chapitre, sections_citees,
+                       texte_complet_chapitre)
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
@@ -91,6 +93,9 @@ TEXTES = {
         "vecteurs_cpu": "Recherche par le sens : {m} sur le processeur.",
         "vecteurs_repli": "La carte graphique n'a pas pu être utilisée ({e}). Petit modèle sur le processeur à la place.",
         "definitions": "Définitions utilisées (glossaire)",
+        "references": "📚 Références du livre pour les paragraphes cités",
+        "references_trouves": "📚 Références du livre pour les paragraphes retrouvés",
+        "nb_refs": "{n} référence(s)",
         "inclure_glossaire": "Chercher aussi dans le glossaire",
         "gwas": "Consulter aussi le GWAS Catalog (internet)",
         "gwas_aide": "Pour une question sur un gène, un variant (rs…), une maladie ou un trait, Claude peut "
@@ -262,6 +267,9 @@ TEXTES = {
         "vecteurs_cpu": "Search by meaning: {m} on the CPU.",
         "vecteurs_repli": "The graphics card could not be used ({e}). Small model on the CPU instead.",
         "definitions": "Definitions used (glossary)",
+        "references": "📚 Book references for the cited sections",
+        "references_trouves": "📚 Book references for the sections found",
+        "nb_refs": "{n} reference(s)",
         "inclure_glossaire": "Also search the glossary",
         "gwas": "Also consult the GWAS Catalog (internet)",
         "gwas_aide": "For a question about a gene, a variant (rs…), a disease or a trait, Claude can query "
@@ -436,6 +444,12 @@ def reranker_charge():
         return Reranker()
     except Exception as e:
         return str(e)
+
+
+@st.cache_data(show_spinner=False)
+def references_de(racine: str) -> dict:
+    """Les références du livre classées par paragraphe (fichier rag-references.txt)."""
+    return charger_references(racine)
 
 
 @st.cache_resource(show_spinner=False)
@@ -876,6 +890,25 @@ with tab_q:
                 st.markdown(f"**{T['definitions']}**")
                 for m in definitions:
                     st.markdown(f"**{m.section}** {m.texte[len(m.section):].strip()}")
+
+        # Références du livre (fichier rag-references.txt) pour les paragraphes cités dans la réponse
+        # (ou, à défaut, pour les paragraphes retrouvés). Affichage seul : rien n'est envoyé à Claude.
+        refs = references_de(dossier)
+        if refs:
+            cles = [c for c in sections_citees(reponse) if c in refs]
+            titre_refs = T["references"]
+            if not cles:
+                titre_refs = T["references_trouves"]
+                cles = list(dict.fromkeys(m.section.split(" ")[0] for m in trouves
+                                          if m.type == "texte" and m.section.split(" ")[0] in refs))
+            if cles:
+                st.markdown(f"**{titre_refs}**")
+                for c in cles:
+                    r = refs[c]
+                    nb = sum(not x.startswith("### ") for x in r.references)
+                    with st.expander(f"{c} {r.titre} — {T['nb_refs'].format(n=nb)}"):
+                        for x in r.references:
+                            st.markdown(f"**{x[4:]}**" if x.startswith("### ") else f"- {x}")
 
         # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
         par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
