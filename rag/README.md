@@ -61,6 +61,7 @@ avec Opus) est affiché avant le clic, et le coût réel après. Le résumé est
 
 Le bouton « User guide (PDF) / Manuel d'utilisation (PDF) », en haut de la barre de gauche, télécharge le manuel
 pour les collègues dans la langue choisie : `rag/docs/manual-en.pdf` ou `rag/docs/manuel-fr.pdf`.
+Le dernier onglet, « 📘 User guide / 📘 Manuel », affiche le même manuel dans la page (fichiers `.html` du même dossier).
 Le texte est dans `rag/docs/generer_manuels.py` ; après une modification, refaites les PDF avec
 `python rag/docs/generer_manuels.py` (il faut Chromium ou Google Chrome) et committez-les.
 
