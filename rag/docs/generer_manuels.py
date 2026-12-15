@@ -92,7 +92,7 @@ def schema(langue):
 
 STYLE = """
 @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
-body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #1f1f1f; }
+body { max-width: 860px; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #1f1f1f; }
 h1 { font-size: 20pt; margin: 0 0 2pt 0; }
 .date { color: #5f5f5f; margin-bottom: 12pt; }
 h2 { font-size: 13pt; margin: 16pt 0 6pt 0; border-bottom: 1px solid #dcdcd6; padding-bottom: 2pt; page-break-after: avoid; }
@@ -123,9 +123,10 @@ navigateur et entrez le mot de passe que Francis vous a transmis.</li>
 donne les noms français, suivis des noms anglais entre parenthèses.</li>
 <li>Vous pouvez poser vos questions en anglais ou en français. La langue de la réponse suit le choix
 Language / Langue (anglais par défaut), quelle que soit la langue de la question.</li>
-<li>La page a six onglets : <b>Question</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
+<li>En plus de ce manuel, la page a six onglets : <b>Question</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
 <b>Glossaire</b>, <b>Cellules immunitaires × traits</b> et <b>Analyses génétiques (SMR)</b>. La plupart du temps,
-seul l’onglet <b>Question</b> vous servira.</li>
+seul l’onglet <b>Question</b> vous servira. Le dernier onglet, <b>📘 Manuel</b>, affiche ce manuel ; le bouton
+<b>Manuel d’utilisation (PDF)</b>, en haut de la barre de gauche, le télécharge.</li>
 </ul>
 
 <h2>Comment ça marche</h2>
@@ -272,9 +273,10 @@ and enter the password Francis gave you.</li>
 French.</li>
 <li>You can ask in English or French. The answer’s language follows the Language / Langue choice (English by
 default), whatever the language of the question.</li>
-<li>The page has six tabs: <b>Question</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
+<li>Besides this guide, the page has six tabs: <b>Question</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
 <b>Immune cells × traits</b> and <b>Genetic analyses (SMR)</b>. Most of the time you only need the
-<b>Question</b> tab.</li>
+<b>Question</b> tab. The last tab, <b>📘 User guide</b>, shows this guide; the <b>User guide (PDF)</b> button at the
+top of the sidebar downloads it.</li>
 </ul>
 
 <h2>How it works</h2>
@@ -399,7 +401,7 @@ MANUELS = {"fr": ("manuel-fr", FR), "en": ("manual-en", EN)}
 def html(langue):
     _, corps = MANUELS[langue]
     titre = "Immunobiology Q&amp;A"
-    return (f'<!DOCTYPE html><html lang="{langue}"><head><meta charset="utf-8"><title>{titre}</title>'
+    return (f'<!DOCTYPE html><html lang="{langue}"><head><meta charset="utf-8"><base target="_blank"><title>{titre}</title>'
             f"<style>{STYLE}</style></head><body>{corps.replace('{schema}', schema(langue))}</body></html>")
 
 

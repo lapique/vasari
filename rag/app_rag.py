@@ -15,6 +15,7 @@ from pathlib import Path
 
 import anthropic
 import streamlit as st
+import streamlit.components.v1 as components
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -140,6 +141,8 @@ TEXTES = {
         "onglet_glossaire": "Glossaire",
         "onglet_cellules": "Cellules immunitaires × traits",
         "onglet_smr": "Analyses génétiques (SMR)",
+        "onglet_manuel": "📘 Manuel",
+        "manuel_absent": "Manuel introuvable : lancez python rag/docs/generer_manuels.py.",
         "smr_intro": "Vos analyses SMR + colocalisation (eQTL TenK10K de 28 types de cellules immunitaires × un GWAS), "
                      "faites avec rag/smr.py. Un gène retenu a un SMR significatif (Bonferroni) et une colocalisation "
                      "PP.H4 ≥ 0,8. Sans test HEIDI, deux variants voisins restent possibles.",
@@ -313,6 +316,8 @@ TEXTES = {
         "onglet_glossaire": "Glossary",
         "onglet_cellules": "Immune cells × traits",
         "onglet_smr": "Genetic analyses (SMR)",
+        "onglet_manuel": "📘 User guide",
+        "manuel_absent": "User guide not found: run python rag/docs/generer_manuels.py.",
         "smr_intro": "Your SMR + colocalisation analyses (TenK10K eQTLs in 28 immune cell types × a GWAS), "
                      "made with rag/smr.py. A gene is kept when its SMR test is significant (Bonferroni) and "
                      "colocalisation PP.H4 ≥ 0.8. Without the HEIDI test, two nearby variants remain possible.",
@@ -539,9 +544,20 @@ def texte_cout(usage: dict) -> str:
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr = st.tabs([T["onglet_question"], T["onglet_comparer"],
-                                                       T["onglet_resume"], T["onglet_glossaire"],
-                                                       T["onglet_cellules"], T["onglet_smr"]])
+tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = st.tabs([
+    T["onglet_question"], T["onglet_comparer"], T["onglet_resume"], T["onglet_glossaire"],
+    T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]])
+
+with tab_man:
+    # Le manuel affiché dans la page (même texte que le PDF, rag/docs/generer_manuels.py le refait).
+    page_manuel = Path(__file__).parent / "docs" / ("manuel-fr.html" if langue == "Français" else "manual-en.html")
+    if page_manuel.exists():
+        if hasattr(st, "iframe"):  # Streamlit récent
+            st.iframe(page_manuel, height="content")
+        else:
+            components.html(page_manuel.read_text(encoding="utf-8"), height=900, scrolling=True)
+    else:
+        st.info(T["manuel_absent"])
 
 
 # Onglet Analyses génétiques : résultats de rag/smr.py, sans appel à Claude (sauf bouton « Expliquer »).
