@@ -147,6 +147,10 @@ pose directement.</li>
 <li><b>Figures citées</b> <em class="ui">(Cited figures)</em> montre les figures citées avec leur légende ;
 <b>Voir … en taille réelle</b> les agrandit.</li>
 <li><b>Définitions utilisées (glossaire)</b> liste les entrées du glossaire utilisées.</li>
+<li><b>Références du livre pour les paragraphes cités</b> <em class="ui">(Book references for the cited sections)</em>
+liste, paragraphe par paragraphe, les références bibliographiques du livre pour les sections citées dans la réponse
+(ou, à défaut, pour les sections retrouvées). Un clic sur un paragraphe les déplie. Gratuit : rien n’est envoyé à
+Claude.</li>
 <li><b>Voir les extraits envoyés à Claude</b> <em class="ui">(Show the excerpts sent to Claude)</em> affiche les
 passages du livre que Claude a lus : c’est là qu’on vérifie une réponse.</li>
 </ol>
@@ -184,7 +188,8 @@ décochez-la pour une question déjà en anglais. Utile pour comprendre pourquoi
 20 centimes pour le chapitre 16). Le résumé est enregistré : si quelqu’un l’a déjà demandé, il s’affiche
 gratuitement. N’utilisez <b>Refaire le résumé (payant)</b> que si le résumé enregistré ne convient pas.</p>
 <p><b>Glossaire</b> <em class="ui">(Glossary)</em> permet de chercher un terme, ou un mot dans les définitions,
-dans le glossaire du livre. Gratuit, sans Claude.</p>
+dans le glossaire du livre, complété par les définitions que Francis y ajoute (par exemple eQTL ou SMR).
+Gratuit, sans Claude. Pour proposer une définition, envoyez-la à Francis.</p>
 
 <h2>Les onglets de génétique</h2>
 <p>Ces deux onglets relient le livre aux données génétiques humaines. Ils sont gratuits : aucun appel à Claude,
@@ -199,12 +204,19 @@ cellulaire.</li>
 <li><b>Chercher un gène</b> (par exemple IL7R) liste les traits et les cellules où ce gène colocalise.</li>
 </ul>
 <p><b>Analyses génétiques (SMR)</b> <em class="ui">(Genetic analyses)</em> montre les analyses SMR et de
-colocalisation faites par Francis : eQTL TenK10K × un GWAS (maladie de Crohn, nombre de lymphocytes ; d’autres
-viendront).</p>
+colocalisation faites par Francis : eQTL TenK10K × un GWAS publié. On y trouve la maladie de Crohn, le nombre de
+lymphocytes et sept biomarqueurs : tension artérielle, VO2max, cholestérol total, cholestérol HDL, triglycérides,
+urée sanguine et globules blancs.</p>
 <ul>
-<li><b>Analyse</b> choisit l’analyse. Le graphique donne le nombre de gènes retenus par type cellulaire.</li>
+<li><b>Analyse</b> choisit l’analyse ; sa bulle d’aide et la ligne en dessous décrivent le GWAS utilisé. Le
+graphique donne le nombre de gènes retenus par type cellulaire.</li>
 <li>Un gène est retenu quand le test SMR est significatif après correction de Bonferroni et que la
 colocalisation atteint PP.H4 ≥ 0,8.</li>
+<li>Le champ <b>Filtrer</b> réduit la liste à un gène ou un type cellulaire (par exemple IL7 ou CD4_TCM).
+<b>Affichage</b> montre un gène par ligne ou une ligne par gène × type cellulaire.</li>
+<li>Les petits « ? » à côté du graphique, des tableaux et de chaque colonne (top_snp, b_smr, p_smr, pp_h4…)
+expliquent chaque chiffre. Un b_smr négatif veut dire que moins le gène est exprimé, plus le risque ou la valeur du
+trait est élevé.</li>
 <li><b>Détail d’un gène</b> affiche les chiffres d’un gène. <b>Expliquer avec le livre</b> pose la question
 correspondante dans l’onglet <b>Question</b> (coût d’une question normale).</li>
 <li>Le test HEIDI n’est pas encore fait : un signal peut venir de deux variants voisins plutôt que d’un seul.
@@ -281,6 +293,9 @@ work?”, then click <b>Ask</b>.</li>
 <li><b>Go further</b> suggests three follow-up questions: one click asks them.</li>
 <li><b>Cited figures</b> shows the cited figures with their legends; <b>Show … at full size</b> enlarges them.</li>
 <li><b>Definitions used (glossary)</b> lists the glossary entries used.</li>
+<li><b>Book references for the cited sections</b> lists, section by section, the book’s bibliographic references
+for the sections cited in the answer (or, failing that, for the sections found). Click a section to expand it.
+Free: nothing is sent to Claude.</li>
 <li><b>Show the excerpts sent to Claude</b> displays the passages of the book Claude read: this is where you check
 an answer.</li>
 </ol>
@@ -316,8 +331,9 @@ passage.</p>
 chapter: the estimated cost shows before you click (about 20 cents for chapter 16). The summary is saved: if
 someone already asked for it, it shows for free. Use <b>Summarize again (paid)</b> only if the saved summary does
 not suit you.</p>
-<p><b>Glossary</b> lets you search the book’s glossary for a term, or a word in the definitions. Free, no
-Claude.</p>
+<p><b>Glossary</b> lets you search the book’s glossary for a term, or a word in the definitions, along with the
+definitions Francis adds to it (for example eQTL or SMR). Free, no Claude. To suggest a definition, send it to
+Francis.</p>
 
 <h2>The genetics tabs</h2>
 <p>These two tabs link the book to human genetic data. They are free: no Claude call, except the
@@ -330,12 +346,18 @@ expression and the trait (0.5 by default).</li>
 <li>The ranking shows the traits with the most colocalised genes, and the map spreads them by cell type.</li>
 <li><b>Look up a gene</b> (e.g. IL7R) lists the traits and cells where that gene colocalises.</li>
 </ul>
-<p><b>Genetic analyses (SMR)</b> shows the SMR and colocalisation analyses run by Francis: TenK10K eQTLs × a GWAS
-(Crohn’s disease, lymphocyte count; more to come).</p>
+<p><b>Genetic analyses (SMR)</b> shows the SMR and colocalisation analyses run by Francis: TenK10K eQTLs × a
+published GWAS. They cover Crohn’s disease, lymphocyte count and seven biomarkers: blood pressure, VO2max, total
+cholesterol, HDL cholesterol, triglycerides, blood urea and white blood cells.</p>
 <ul>
-<li><b>Analysis</b> picks the analysis. The chart gives the number of genes kept per cell type.</li>
+<li><b>Analysis</b> picks the analysis; its help bubble and the line below describe the GWAS used. The chart
+gives the number of genes kept per cell type.</li>
 <li>A gene is kept when its SMR test is significant after Bonferroni correction and colocalisation reaches
 PP.H4 ≥ 0.8.</li>
+<li>The <b>Filter</b> box narrows the list to a gene or a cell type (e.g. IL7 or CD4_TCM). <b>View</b> shows one
+gene per row or one row per gene × cell type.</li>
+<li>The small “?” next to the chart, the tables and each column (top_snp, b_smr, p_smr, pp_h4…) explain each number.
+A negative b_smr means the lower the gene’s expression, the higher the risk or the trait’s value.</li>
 <li><b>Gene details</b> shows one gene’s numbers. <b>Explain with the book</b> asks the matching question in the
 <b>Question</b> tab (the cost of a normal question).</li>
 <li>The HEIDI test is not done yet: a signal may come from two nearby variants rather than one. Keep this in mind
