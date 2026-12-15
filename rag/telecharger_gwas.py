@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import urllib.parse
+import time
 import urllib.request
 from pathlib import Path
 
@@ -172,12 +173,70 @@ def _liens(url: str) -> list[str]:
 def _choisir(noms: list[str]) -> list[str]:
     """Le fichier de statistiques : .h.tsv.gz (harmonisé) en priorité, sinon un .tsv.gz GRCh38."""
     for test in (lambda n: n.endswith((".h.tsv.gz", ".h.tsv")),
-                 lambda n: n.endswith(".tsv.gz") and "38" in n,
+                 lambda n: n.endswith(".tsv.gz") and re.search(r"grch38|hg38|b38", n, re.I),
                  lambda n: n.endswith((".tsv.gz", ".txt.gz", ".tsv"))):
         choix = [n for n in noms if test(n)]
         if choix:
             return choix[:1]
     return []
+
+
+def _telecharger_complet(url: str, partiel: Path, essais: int = 8) -> None:
+    """Télécharge url dans partiel, en reprenant là où la connexion a coupé.
+
+    Lève une erreur si le fichier n'est pas complet après tous les essais.
+    """
+    total = 0
+    for essai in range(essais):
+        deja = partiel.stat().st_size if partiel.exists() else 0
+        if total and deja >= total:
+            break
+        entetes = {"User-Agent": "vasari-rag/1.0"}
+        if deja:
+            entetes["Range"] = f"bytes={deja}-"
+            print(f"\n  reprise à {deja / 1e6:.0f} Mo (essai {essai + 1})", flush=True)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=entetes), timeout=120) as r:
+                reprise = deja and r.status == 206
+                longueur = int(r.headers.get("Content-Length") or 0)
+                total = (deja + longueur) if reprise else longueur
+                lu = deja if reprise else 0
+                with open(partiel, "ab" if reprise else "wb") as sortie:
+                    while bloc := r.read(1 << 20):
+                        sortie.write(bloc)
+                        lu += len(bloc)
+                        if total:
+                            print(f"\r  {lu / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True)
+        except OSError as e:
+            print(f"\n  connexion coupée : {e}", flush=True)
+            time.sleep(min(60, 5 * (essai + 1)))
+            continue
+        if not total or partiel.stat().st_size >= total:
+            return
+        time.sleep(5)
+    taille = partiel.stat().st_size if partiel.exists() else 0
+    if not total or taille < total:
+        raise OSError(f"téléchargement incomplet ({taille / 1e6:.0f} / {total / 1e6:.0f} Mo) : relancez la commande")
+
+
+def telecharger_meta(acc: str, dossier: Path) -> None:
+    """Fichiers de métadonnées (…-meta.yaml : version du génome, etc.), petits."""
+    base = dossier_ftp(acc)
+    for sous in ("", "/harmonised"):
+        try:
+            noms = _liens(base + sous)
+        except Exception:
+            continue
+        for n in noms:
+            if n.endswith((".yaml", ".yml")) and not (dossier / n).exists():
+                try:
+                    req = urllib.request.Request(f"{base}{sous}/{n}", headers=ENTETE)
+                    with urllib.request.urlopen(req, timeout=60) as r:
+                        contenu = r.read()
+                    dossier.mkdir(parents=True, exist_ok=True)
+                    (dossier / n).write_bytes(contenu)
+                except Exception as e:
+                    print(f"  (métadonnées {n} non téléchargées : {e})")
 
 
 def telecharger(acc: str, dossier: Path) -> None:
@@ -198,6 +257,7 @@ def telecharger(acc: str, dossier: Path) -> None:
                 print("  ", base + "/" + f)
             return
     dossier.mkdir(parents=True, exist_ok=True)
+    telecharger_meta(acc, dossier)
     for f in fichiers:
         cible = dossier / f
         if cible.exists():
@@ -205,15 +265,7 @@ def telecharger(acc: str, dossier: Path) -> None:
             continue
         print(f"Téléchargement de {base}/{f}\n  → {cible}")
         partiel = cible.with_name(cible.name + ".partiel")
-        req = urllib.request.Request(f"{base}/{f}", headers={"User-Agent": "vasari-rag/1.0"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(partiel, "wb") as sortie:
-            total = int(r.headers.get("Content-Length") or 0)
-            lu = 0
-            while bloc := r.read(1 << 20):
-                sortie.write(bloc)
-                lu += len(bloc)
-                if total:
-                    print(f"\r  {lu / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True)
+        _telecharger_complet(f"{base}/{f}", partiel)
         partiel.rename(cible)
         print("\n  terminé.")
 

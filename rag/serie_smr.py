@@ -12,9 +12,12 @@ puis lance smr.py. Une analyse déjà faite n'est pas refaite.
 from __future__ import annotations
 
 import argparse
+import gzip
 import re
 import subprocess
 import sys
+import time
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -33,8 +36,12 @@ BIOMARQUEURS = [
     ("globules_blancs", ["leukocyte count"], "nombre de globules blancs"),
 ]
 EXCLURE = re.compile(r"gene-based|cnv|structural|interaction| x |exome|rare|burden|conditional|"
-                     r"adjusted for|stratified|women|men only|female|male|pregnan|children|treated|medication",
+                     r"adjusted for|stratified|women|men only|female|male|pregnan|children|treated|medication|"
+                     r"minimum|maximum|particle|minus|ratio|percentage|variabilit",
                      re.I)
+# Études imposées quand le choix automatique n'est pas la mesure classique
+# (vérifié avec Francis le 14/12/2026).
+PREFERE = {"hdl": "GCST90451375"}  # HDL cholesterol levels, 599 249 Européens
 DOSSIER_GWAS = Path("~/immuno-data/gwas-sumstats").expanduser()
 
 
@@ -70,6 +77,18 @@ def candidats(traits: list[str]) -> list[tuple[int, dict]]:
     return []
 
 
+def gzip_complet(f: Path) -> bool:
+    """Vrai si le fichier .gz se lit jusqu'au bout (sinon téléchargement tronqué)."""
+    print(f"   vérification de {f.name}…", flush=True)
+    try:
+        with gzip.open(f, "rb") as g:
+            while g.read(1 << 24):
+                pass
+        return True
+    except (EOFError, OSError, zlib.error):
+        return False
+
+
 def fichier_telecharge(acc: str) -> Path | None:
     fichiers = sorted(DOSSIER_GWAS.glob(f"*{acc}*.tsv.gz")) + sorted(
         f for f in DOSSIER_GWAS.glob("*.gz") if acc in f.name)
@@ -80,7 +99,13 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("action", choices=["montrer", "lancer"])
     p.add_argument("--seulement", default="", help="noms courts séparés par des virgules")
+    p.add_argument("--etude", action="append", default=[], metavar="NOM=GCST…",
+                   help="imposer une étude pour un biomarqueur (répétable)")
     a = p.parse_args()
+    prefere = dict(PREFERE)
+    for x in a.etude:
+        cle, _, acc = x.partition("=")
+        prefere[cle.strip()] = acc.strip()
     choix = [b for b in BIOMARQUEURS if not a.seulement or b[0] in a.seulement.split(",")]
     for nom, traits, desc in choix:
         print(f"\n== {nom} ({desc})", flush=True)
@@ -88,9 +113,15 @@ def main() -> None:
             print("   déjà analysé")
             continue
         c = candidats(traits)
+        if not c:  # l'API répond parfois vide : on réessaie une fois
+            time.sleep(30)
+            c = candidats(traits)
         if not c:
             print("   aucune étude européenne avec statistiques complètes trouvée")
             continue
+        voulu = prefere.get(nom)
+        if voulu:
+            c.sort(key=lambda x: tg._champ(x[1], "accession_id", "accessionId") != voulu)
         n, e = c[0]
         acc = tg._champ(e, "accession_id", "accessionId")
         trait = tg._champ(e, "disease_trait", "reported_trait")
@@ -100,12 +131,21 @@ def main() -> None:
                   f"({n2:,})".replace(",", " "))
         if a.action == "montrer":
             continue
-        if not fichier_telecharge(acc):
-            tg.telecharger(acc, DOSSIER_GWAS)
         f = fichier_telecharge(acc)
+        if f and not gzip_complet(f):
+            print(f"   {f.name} est incomplet (téléchargement coupé) : on le retélécharge")
+            f.unlink()
+            f = None
+        if not f:
+            try:
+                tg.telecharger(acc, DOSSIER_GWAS)
+            except Exception as err:
+                print(f"   {err}")
+            f = fichier_telecharge(acc)
         if not f:
             print("   téléchargement impossible, on passe au suivant")
             continue
+        tg.telecharger_meta(acc, DOSSIER_GWAS)
         description = f"{desc} : {trait}, {n:,} Européens ({acc})".replace(",", " ")
         subprocess.run([sys.executable, str(Path(__file__).parent / "smr.py"), str(f), "--nom", nom,
                         "--type", "quant", "--description", description])
