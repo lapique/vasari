@@ -12,12 +12,11 @@ puis lance smr.py. Une analyse déjà faite n'est pas refaite.
 from __future__ import annotations
 
 import argparse
-import gzip
+import fcntl
 import re
 import subprocess
 import sys
 import time
-import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -77,16 +76,7 @@ def candidats(traits: list[str]) -> list[tuple[int, dict]]:
     return []
 
 
-def gzip_complet(f: Path) -> bool:
-    """Vrai si le fichier .gz se lit jusqu'au bout (sinon téléchargement tronqué)."""
-    print(f"   vérification de {f.name}…", flush=True)
-    try:
-        with gzip.open(f, "rb") as g:
-            while g.read(1 << 24):
-                pass
-        return True
-    except (EOFError, OSError, zlib.error):
-        return False
+gzip_complet = tg.gzip_lisible
 
 
 def fichier_telecharge(acc: str) -> Path | None:
@@ -102,6 +92,12 @@ def main() -> None:
     p.add_argument("--etude", action="append", default=[], metavar="NOM=GCST…",
                    help="imposer une étude pour un biomarqueur (répétable)")
     a = p.parse_args()
+    if a.action == "lancer":
+        verrou = open(Path("~/immuno-data/.smr-serie.verrou").expanduser(), "w")
+        try:
+            fcntl.flock(verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("Une série tourne déjà (pgrep -fa serie_smr). Attendez qu'elle finisse.")
     prefere = dict(PREFERE)
     for x in a.etude:
         cle, _, acc = x.partition("=")
@@ -140,13 +136,14 @@ def main() -> None:
             try:
                 tg.telecharger(acc, DOSSIER_GWAS)
             except Exception as err:
-                print(f"   {err}")
+                print(f"   {err}", flush=True)
             f = fichier_telecharge(acc)
         if not f:
             print("   téléchargement impossible, on passe au suivant")
             continue
         tg.telecharger_meta(acc, DOSSIER_GWAS)
         description = f"{desc} : {trait}, {n:,} Européens ({acc})".replace(",", " ")
+        sys.stdout.flush()
         subprocess.run([sys.executable, str(Path(__file__).parent / "smr.py"), str(f), "--nom", nom,
                         "--type", "quant", "--description", description])
 
