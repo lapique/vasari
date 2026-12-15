@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pandas as pd
 
 SEUIL_PP_H4 = 0.8
+
+# Réplication dans la cohorte de l'utilisateur : sortie du notebook 06c_smr_dans_mes_cellules.ipynb
+# (expression pseudobulk des gènes SMR dans ses propres cellules ~ biomarqueur à 26 ans).
+COHORTE_DEFAUT = os.environ.get(
+    "RAG_COHORTE", "/mnt/disque2to/Allen/notebooks/cours_sc/results/smr_cohorte.csv")
+AJUSTEMENT_COHORTE = "sexe + lot"
+# Types TenK10K (Azimuth) → types de l'annotation single-cell de la cohorte (celltype_fine).
+TYPES_COHORTE = {
+    "B_memory": "B mémoires", "B_intermediate": "B mémoires", "B_naive": "B naïves",
+    "CD4_TCM": "CD4 Active", "CD4_TEM": "CD4 Active", "CD4_CTL": "CD4 Active", "Treg": "CD4 Active",
+    "CD4_Proliferating": "CD4 Active", "CD8_TEM": "CD8 Active", "CD8_TCM": "CD8 Active",
+    "CD8_Proliferating": "CD8 Active", "CD4_Naive": "Naive T cells", "CD8_Naive": "Naive T cells",
+    "NK": "NK cells", "NK_CD56bright": "NK cells", "NK_Proliferating": "NK cells", "MAIT": "MAIT cells",
+    "CD14_Mono": "Classical Monocytes", "CD16_Mono": "Non-classical Monocytes", "Plasmablast": "Plasmocytes",
+}
 
 
 def dossier(racine: str | Path) -> Path:
@@ -48,6 +64,54 @@ def par_gene(df: pd.DataFrame, pp_h4: float = SEUIL_PP_H4) -> pd.DataFrame:
         "top_snp": g["top_snp"].first(),
     })
     return res.sort_values("best_p_smr").reset_index()
+
+
+# ---------- Réplication dans la cohorte (notebook 06c) ----------
+
+def cohorte(chemin: str | Path = COHORTE_DEFAUT) -> pd.DataFrame | None:
+    """Résultats du notebook 06c (une ligne par biomarqueur × gène × type local), ou None s'ils sont absents."""
+    f = Path(chemin).expanduser()
+    if not f.is_file():
+        return None
+    df = pd.read_csv(f)
+    if "ajustement" in df:
+        df = df[df["ajustement"] == AJUSTEMENT_COHORTE]
+    return df
+
+
+def verdict(coef: float, p: float, b_smr: float) -> str:
+    """✓ même sens que le SMR (p < 0,05), ✗ sens opposé (p < 0,05), ~ pas net, vide = non testé."""
+    if pd.isna(coef) or pd.isna(p):
+        return ""
+    if p >= 0.05:
+        return "~"
+    return "✓" if (coef > 0) == (b_smr > 0) else "✗"
+
+
+def avec_cohorte(lignes: pd.DataFrame, nom: str, coh: pd.DataFrame | None) -> pd.DataFrame:
+    """Ajoute à des lignes gène × type TenK10K les colonnes de la cohorte : cohort, cohort_coef, cohort_p."""
+    out = lignes.copy()
+    if coh is None or coh.empty:
+        return out
+    c = coh[coh["marqueur"] == nom][["symbol", "type", "coef_cohorte", "p"]]
+    c = c.rename(columns={"type": "type_cohorte", "coef_cohorte": "cohort_coef", "p": "cohort_p"})
+    out["type_cohorte"] = out["cell_type"].map(TYPES_COHORTE)
+    out = out.merge(c, on=["symbol", "type_cohorte"], how="left").drop(columns="type_cohorte")
+    out["cohort"] = [verdict(a, b, s) for a, b, s in zip(out["cohort_coef"], out["cohort_p"], out["b_smr"])]
+    return out
+
+
+def resume_cohorte(nom: str, coh: pd.DataFrame | None) -> dict | None:
+    """Pour une analyse : paires testées, paires nettes (p < 0,05), part dans le même sens que le SMR."""
+    if coh is None:
+        return None
+    c = coh[coh["marqueur"] == nom]
+    if c.empty:
+        return None
+    nets = c[c["p"] < 0.05]
+    meme = (nets["coef_cohorte"] > 0) == (nets["b_smr"] > 0)
+    return {"testees": len(c), "nettes": len(nets), "meme_sens": int(meme.sum()),
+            "part": float(meme.mean()) if len(nets) else float("nan")}
 
 
 # ---------- Description de chaque analyse (bulle d'aide « ? ») ----------
@@ -144,7 +208,16 @@ def executer(racine: str | Path, entree: dict, max_lignes: int = 30) -> str:
         d = d.sort_values("p_smr").head(max_lignes)
         if d.empty:
             return "No result for this gene / cell type in this analysis."
-        return (f"Bonferroni SMR threshold: {df['seuil_smr'].iloc[0]:.1e}\n"
+        coh = cohorte()
+        note = ""
+        if coh is not None and (coh["marqueur"] == nom).any():
+            d = avec_cohorte(d, nom, coh)
+            cols = cols + ["cohort", "cohort_coef", "cohort_p"]
+            note = ("cohort columns: replication in the user's own cohort (~800 people, single-nucleus RNA of blood "
+                    "at age 26, pseudobulk expression of the gene in the matching cell type ~ biomarker at 26, "
+                    "adjusted for sex and batch). ✓ = p < 0.05 and same direction as the SMR, ✗ = opposite "
+                    "direction, ~ = not significant, empty = not tested.\n")
+        return (f"Bonferroni SMR threshold: {df['seuil_smr'].iloc[0]:.1e}\n" + note
                 + d[cols].to_csv(index=False, float_format="%.3g"))
     resume = par_gene(df).head(max_lignes)
     return (f"Top genes (SMR significant after Bonferroni and PP.H4 >= {SEUIL_PP_H4}):\n"
