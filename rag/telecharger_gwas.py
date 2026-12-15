@@ -11,12 +11,17 @@ Les fichiers vont dans ~/immuno-data/gwas-sumstats/ (réglable avec --dossier).
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
+import shutil
+import subprocess
 import sys
+import urllib.error
 import urllib.parse
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 API = "https://www.ebi.ac.uk/gwas/rest/api/v2"
@@ -181,6 +186,18 @@ def _choisir(noms: list[str]) -> list[str]:
     return []
 
 
+def gzip_lisible(f: Path) -> bool:
+    """Vrai si le fichier gzip se décompresse jusqu'au bout."""
+    print(f"\n  vérification de {f.name}…", flush=True)
+    try:
+        with gzip.open(f, "rb") as g:
+            while g.read(1 << 24):
+                pass
+        return True
+    except (EOFError, OSError, zlib.error):
+        return False
+
+
 def _telecharger_complet(url: str, partiel: Path, essais: int = 8) -> None:
     """Télécharge url dans partiel, en reprenant là où la connexion a coupé.
 
@@ -198,6 +215,12 @@ def _telecharger_complet(url: str, partiel: Path, essais: int = 8) -> None:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=entetes), timeout=120) as r:
                 reprise = deja and r.status == 206
+                if reprise:
+                    m = re.match(r"bytes (\d+)-", r.headers.get("Content-Range") or "")
+                    if not m or int(m.group(1)) != deja:
+                        print("\n  reprise incohérente : on repart de zéro", flush=True)
+                        partiel.unlink()
+                        continue
                 longueur = int(r.headers.get("Content-Length") or 0)
                 total = (deja + longueur) if reprise else longueur
                 lu = deja if reprise else 0
@@ -207,6 +230,12 @@ def _telecharger_complet(url: str, partiel: Path, essais: int = 8) -> None:
                         lu += len(bloc)
                         if total:
                             print(f"\r  {lu / 1e6:.0f} / {total / 1e6:.0f} Mo", end="", flush=True)
+        except urllib.error.HTTPError as e:
+            if e.code == 416 and deja:  # rien à reprendre : le fichier est déjà complet
+                return
+            print(f"\n  erreur du serveur : {e}", flush=True)
+            time.sleep(min(60, 5 * (essai + 1)))
+            continue
         except OSError as e:
             print(f"\n  connexion coupée : {e}", flush=True)
             time.sleep(min(60, 5 * (essai + 1)))
@@ -265,7 +294,17 @@ def telecharger(acc: str, dossier: Path) -> None:
             continue
         print(f"Téléchargement de {base}/{f}\n  → {cible}")
         partiel = cible.with_name(cible.name + ".partiel")
-        _telecharger_complet(f"{base}/{f}", partiel)
+        for tentative in range(3):
+            if shutil.which("wget"):
+                subprocess.run(["wget", "-c", "-q", "--show-progress", "--tries=30", "--timeout=60",
+                                "--waitretry=30", "-O", str(partiel), f"{base}/{f}"])
+            _telecharger_complet(f"{base}/{f}", partiel)  # complète si wget n'a pas fini
+            if not partiel.name.endswith(".gz.partiel") or gzip_lisible(partiel):
+                break
+            print("\n  fichier abîmé : on le supprime et on recommence", flush=True)
+            partiel.unlink()
+        else:
+            raise OSError("fichier toujours abîmé après 3 téléchargements")
         partiel.rename(cible)
         print("\n  terminé.")
 
