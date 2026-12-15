@@ -180,13 +180,20 @@ def separer_terme(entree: str) -> tuple[str, str]:
 
 
 def charger_glossaire(dossier: str | Path) -> list[Morceau]:
-    """Le glossaire : rag-glossaire.txt, une entrée par paragraphe (terme puis définition,
-    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »)."""
-    fichier = Path(dossier).expanduser() / "rag-glossaire.txt"
-    if not fichier.exists():
-        return []
+    """Le glossaire : rag-glossaire.txt (celui du livre), une entrée par paragraphe (terme puis définition,
+    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »), plus tous les autres fichiers
+    .txt du même dossier (vos propres définitions, ex. mes-definitions.txt), au même format."""
+    d = Path(dossier).expanduser()
+    fichiers = sorted(d.glob("*.txt"), key=lambda f: (f.name != "rag-glossaire.txt", f.name))
     morceaux = []
-    for bloc in re.split(r"\n\s*\n", fichier.read_text(encoding="utf-8")):
+    for fichier in fichiers:
+        morceaux += _entrees_glossaire(fichier.read_text(encoding="utf-8"))
+    return morceaux
+
+
+def _entrees_glossaire(contenu: str) -> list[Morceau]:
+    morceaux = []
+    for bloc in re.split(r"\n\s*\n", contenu):
         lignes = [l for l in bloc.strip().splitlines() if l.strip().lower() not in ("glossary", "glossaire")]
         entree = " ".join(" ".join(lignes).split())
         if not entree or entree.lower() in ("glossary", "glossaire"):
@@ -203,7 +210,7 @@ def charger_glossaire(dossier: str | Path) -> list[Morceau]:
 
 def dossier_glossaire(racine: str | Path) -> Path | None:
     d = Path(racine).expanduser() / "glossaire"
-    return d if (d / "rag-glossaire.txt").exists() else None
+    return d if d.is_dir() and any(d.glob("*.txt")) else None
 
 
 # ---------------------------------------------------------------- recherche
@@ -273,3 +280,66 @@ def texte_complet_chapitre(dossier: str | Path) -> str:
         parties.append("## Figure legends")
         parties.extend(legendes)
     return "\n\n".join(parties)
+
+
+# ---------------------------------------------------------------- références
+
+RE_TETE_SECTION = re.compile(r"^(\d+)-(\d+)\s*$")
+
+
+@dataclass
+class Rubrique:
+    """Les références d'un paragraphe du livre (ex. « 16-33 ») ou d'une rubrique générale."""
+    cle: str                 # « 16-33 », ou « général » pour les références générales
+    titre: str
+    references: list[str] = field(default_factory=list)
+
+
+def _lire_references(contenu: str, rubriques: dict[str, Rubrique]) -> None:
+    """Format : paragraphes séparés par une ligne vide. Une ligne « 16-33 » suivie du titre
+    ouvre la rubrique du paragraphe 16-33 ; une ligne courte seule (ex. « Biological background »)
+    est un intertitre des références générales ; tout le reste est une référence."""
+    courante = rubriques.setdefault("général", Rubrique("général", "General references"))
+    for bloc in re.split(r"\n\s*\n", contenu):
+        lignes = [l.strip() for l in bloc.strip().splitlines() if l.strip()]
+        if not lignes:
+            continue
+        if RE_TETE_SECTION.match(lignes[0]):
+            cle = lignes[0].strip()
+            titre = " ".join(lignes[1:])
+            courante = rubriques.setdefault(cle, Rubrique(cle, titre))
+            courante.titre = courante.titre or titre
+            continue
+        texte = " ".join(lignes)
+        if courante.cle == "général" and len(texte) < 120 and not re.search(r"\b(1[89]|20)\d\d\b", texte):
+            courante.references.append(f"### {texte}")      # intertitre
+            continue
+        courante.references.append(texte)
+
+
+def charger_references(racine: str | Path) -> dict[str, Rubrique]:
+    """Les références du livre, classées par paragraphe (« 16-33 » → Rubrique).
+    Lit ~/immuno-data/references/*.txt et chapitreNN/rag-references*.txt s'ils existent."""
+    racine = Path(racine).expanduser()
+    fichiers = sorted((racine / "references").glob("*.txt")) if (racine / "references").is_dir() else []
+    fichiers += sorted(racine.glob("chapitre*/rag-references*.txt"))
+    fichiers += sorted(racine.glob("rag-references*.txt"))
+    rubriques: dict[str, Rubrique] = {}
+    for f in fichiers:
+        _lire_references(f.read_text(encoding="utf-8"), rubriques)
+    if "général" in rubriques and not rubriques["général"].references:
+        del rubriques["général"]
+    return rubriques
+
+
+RE_SECTION_CITEE = re.compile(r"(?<![\d.])(\d{1,2}-\d{1,2})(?![\d])")
+
+
+def sections_citees(texte: str) -> list[str]:
+    """Les numéros de paragraphe cités entre crochets dans une réponse, ex. [section 16-7]."""
+    vues: list[str] = []
+    for crochet in re.findall(r"\[([^\]]*)\]", texte):
+        for s in RE_SECTION_CITEE.findall(crochet):
+            if s not in vues:
+                vues.append(s)
+    return vues
