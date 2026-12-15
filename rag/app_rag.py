@@ -188,6 +188,21 @@ TEXTES = {
                         "le gène {gene} ressort dans ces cellules : {cellules}. {sens} (b_SMR = {b:.2f}, p = {p:.1e}, "
                         "PP.H4 = {pp:.2f}). À partir du livre, explique le rôle de {gene} et de ces cellules, et comment "
                         "cela pourrait contribuer à « {trait} ».",
+        "col_cohort": "Réplication dans votre cohorte (notebook 06c) : ✓ = l'expression du gène dans ce type de "
+                      "cellule suit le biomarqueur à 26 ans (p < 0,05) dans le même sens que le SMR ; ✗ = sens "
+                      "opposé ; ~ = pas net ; vide = non testé (type absent de votre annotation ou gène trop peu détecté).",
+        "col_cohort_coef": "Effet dans votre cohorte : écarts-types d'expression par écart-type du biomarqueur "
+                           "(ajusté sur le sexe et le lot).",
+        "col_cohort_p": "p-valeur de cet effet dans votre cohorte (non corrigée).",
+        "smr_cohorte": "Dans votre cohorte : {testees} paires gène × cellule testées, {nettes} nettes (p < 0,05), "
+                       "dont {meme} ({part}) dans le même sens que le SMR (50 % attendu par hasard).",
+        "smr_cohorte_absente": "Réplication dans votre cohorte : lancez le notebook 06c_smr_dans_mes_cellules.ipynb "
+                               "(fichier attendu : {f}, ou variable RAG_COHORTE).",
+        "smr_question_cohorte": " Dans ma propre cohorte (sang à 26 ans, single-cell), l'expression de {gene} dans "
+                                "{cellule} suit ce biomarqueur avec un effet de {coef:+.2f} écart-type (p = {p:.1e}), "
+                                "{accord} le SMR.",
+        "smr_accord": "dans le même sens que",
+        "smr_desaccord": "dans le sens opposé à",
         "smr_sens_moins": "Une expression plus faible du gène va avec un risque (ou une valeur) plus élevé",
         "smr_sens_plus": "Une expression plus forte du gène va avec un risque (ou une valeur) plus élevé",
         "cel_intro": "Colocalisations publiées par TenK10K entre les eQTL de 28 types de cellules immunitaires "
@@ -363,6 +378,21 @@ TEXTES = {
                         "the gene {gene} stands out in these cells: {cellules}. {sens} (b_SMR = {b:.2f}, p = {p:.1e}, "
                         "PP.H4 = {pp:.2f}). Using the book, explain the role of {gene} and of these cells, and how "
                         "this could contribute to “{trait}”.",
+        "col_cohort": "Replication in your cohort (notebook 06c): ✓ = the gene's expression in this cell type "
+                      "follows the biomarker at age 26 (p < 0.05) in the same direction as the SMR; ✗ = opposite "
+                      "direction; ~ = not significant; empty = not tested (cell type missing from your annotation "
+                      "or gene too rarely detected).",
+        "col_cohort_coef": "Effect in your cohort: SD of expression per SD of the biomarker (adjusted for sex and batch).",
+        "col_cohort_p": "p-value of this effect in your cohort (uncorrected).",
+        "smr_cohorte": "In your cohort: {testees} gene × cell pairs tested, {nettes} clear ones (p < 0.05), "
+                       "of which {meme} ({part}) go in the same direction as the SMR (50% expected by chance).",
+        "smr_cohorte_absente": "Replication in your cohort: run the notebook 06c_smr_dans_mes_cellules.ipynb "
+                               "(expected file: {f}, or RAG_COHORTE variable).",
+        "smr_question_cohorte": " In my own cohort (blood at age 26, single-cell), the expression of {gene} in "
+                                "{cellule} follows this biomarker with an effect of {coef:+.2f} SD (p = {p:.1e}), "
+                                "{accord} the SMR.",
+        "smr_accord": "in the same direction as",
+        "smr_desaccord": "in the opposite direction to",
         "smr_sens_moins": "Lower expression of the gene goes with higher risk (or a higher value)",
         "smr_sens_plus": "Higher expression of the gene goes with higher risk (or a higher value)",
         "cel_intro": "Colocalisations published by TenK10K between eQTLs of 28 immune cell types "
@@ -572,7 +602,15 @@ with tab_smr:
         nom_smr = st.selectbox(T["smr_choix"], noms_smr, help=aide_smr)
         st.caption(resultats_smr.description(dossier, nom_smr, langue))
         res_smr = resultats_smr.charger(dossier, nom_smr)
-        retenus = resultats_smr.meilleurs(res_smr)
+        coh = resultats_smr.cohorte()
+        retenus = resultats_smr.avec_cohorte(resultats_smr.meilleurs(res_smr), nom_smr, coh)
+        r_coh = resultats_smr.resume_cohorte(nom_smr, coh)
+        if r_coh:
+            part = "–" if r_coh["nettes"] == 0 else f"{r_coh['part']:.0%}"
+            st.info(T["smr_cohorte"].format(testees=r_coh["testees"], nettes=r_coh["nettes"],
+                                            meme=r_coh["meme_sens"], part=part))
+        elif coh is None:
+            st.caption(T["smr_cohorte_absente"].format(f=resultats_smr.COHORTE_DEFAUT))
         compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
                   .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
                                             kept=("retenu", "sum"))
@@ -583,6 +621,11 @@ with tab_smr:
             tooltip=["cell_type", "kept", "smr", "coloc"]).properties(height=max(250, 18 * len(compte))),
             width="stretch")
         genes = resultats_smr.par_gene(res_smr)
+        if "cohort" in retenus:
+            # Meilleur verdict du gène dans la cohorte, tous types de cellules confondus.
+            ordre_v = {"✓": 0, "✗": 1, "~": 2, "": 3}
+            verdicts = retenus.groupby("symbol")["cohort"].agg(lambda v: min(v, key=lambda x: ordre_v.get(x, 3)))
+            genes["cohort"] = genes["symbol"].map(verdicts).fillna("")
         st.markdown(f"**{T['smr_genes']}** ({len(genes)})", help=T["aide_genes"])
 
         def colonnes_aide(cols) -> dict:
@@ -592,7 +635,9 @@ with tab_smr:
                 aide = T.get(f"col_{c}")
                 if c.startswith("p_") or c == "best_p_smr":
                     conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
-                elif c in ("b_smr", "pp_h4"):
+                elif c == "cohort_p":
+                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
+                elif c in ("b_smr", "pp_h4", "cohort_coef"):
                     conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.2f")
                 elif aide:
                     conf[c] = st.column_config.Column(c, help=aide)
@@ -608,7 +653,8 @@ with tab_smr:
             st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
         else:
             # Une ligne par gène × type cellulaire (comme dans le fichier de log).
-            tableau = retenus[["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4"]]
+            tableau = retenus[[c for c in ["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4",
+                                           "cohort", "cohort_coef", "cohort_p"] if c in retenus]]
             if filtre_smr:
                 tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
                                   | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
@@ -616,13 +662,21 @@ with tab_smr:
         if not genes.empty:
             gene = st.selectbox(T["smr_gene"], list(genes["symbol"]), help=T["aide_detail"])
             lignes = retenus[retenus["symbol"] == gene]
-            detail = lignes[["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4", "p_eqtl", "p_gwas"]]
+            detail = lignes[[c for c in ["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4",
+                                         "p_eqtl", "p_gwas", "cohort", "cohort_coef", "cohort_p"] if c in lignes]]
             st.dataframe(detail, hide_index=True, width="stretch", column_config=colonnes_aide(detail.columns))
             meilleur = lignes.iloc[0]
             q = T["smr_question"].format(
                 trait=nom_smr, gene=gene, cellules=", ".join(dict.fromkeys(lignes["cell_type"])),
                 sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
                 b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
+            if "cohort_p" in lignes and lignes["cohort_p"].notna().any():
+                # Ajoute à la question le résultat le plus net dans la cohorte de l'utilisateur.
+                rc = lignes.loc[lignes["cohort_p"].idxmin()]
+                q += T["smr_question_cohorte"].format(
+                    gene=gene, cellule=resultats_smr.TYPES_COHORTE.get(rc["cell_type"], rc["cell_type"]),
+                    coef=rc["cohort_coef"], p=rc["cohort_p"],
+                    accord=T["smr_accord"] if (rc["cohort_coef"] > 0) == (rc["b_smr"] > 0) else T["smr_desaccord"])
             st.caption(q)
             # La réponse s'affiche ici même, sous le bouton (et reste affichée ensuite).
             cle_rep = f"smr_rep_{nom_smr}_{gene}"
