@@ -180,6 +180,10 @@ sigle: MBoC
 Les chapitres de ce livre apparaissent dans la barre de gauche sous la forme « MBoC 12 », et tous ses
 identifiants commencent par le sigle (« MBoC 12-3 », « MBoC Fig. 12.3 ») : ils ne se mélangent pas avec
 ceux de Janeway (« 16-7 », « Fig. 16.7 »). Claude cite chaque passage avec son livre, ex. [MBoC section 12-3].
+En haut de la barre de gauche, « Livre » permet de choisir Janeway, Alberts ou les deux : le titre
+de la page, la couverture (`couverture.png` dans le dossier du livre, ex. `alberts/couverture.png`), la
+source, les chapitres proposés et l'exemple de question suivent ce choix. Avec Alberts seul, rien de
+Janeway n'apparaît (ni son titre, ni sa couverture, ni l'onglet Glossaire).
 Le glossaire et les références restent ceux de Janeway. Les résumés d'un autre livre sont enregistrés
 sous `.resumes/MBoC-chapitre12-fr.json`.
 
