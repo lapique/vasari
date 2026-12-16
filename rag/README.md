@@ -51,6 +51,10 @@ passages trouvés par les mots-clés seuls (BM25), par le sens seul (vecteurs) e
 sens, 🟠 seulement par les mots-clés. Claude n'écrit pas de réponse ; seule la traduction en anglais
 (facultative, moins d'un centime) l'appelle.
 
+**Lire.** L'onglet « Read / Lire » affiche le texte d'un chapitre, d'une section à une autre
+(ex. 1-12 à 1-14), avec les figures citées sous le paragraphe qui les cite. Le texte copié n'a pas de
+numéros de page : on choisit donc des sections. Gratuit, sans appel à Claude.
+
 **Résumé de chapitre.** La recherche ne retrouve que quelques passages : elle ne suffit pas pour résumer
 un chapitre entier. L'onglet « Chapter summary » envoie donc le chapitre complet (texte et légendes,
 sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût estimé (environ 20 centimes

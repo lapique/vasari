@@ -9,6 +9,7 @@ import base64
 import html
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -25,7 +26,7 @@ from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu, raison_sans_gpu
-from recherche import (Index, chapitres, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
+from recherche import (Index, chapitres, charger_chapitre, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
                        dossier_glossaire, sections_citees, texte_complet_chapitre)
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
@@ -135,6 +136,10 @@ TEXTES = {
                         "🟢 = trouvé par les deux méthodes ; 🔵 = trouvé seulement par le sens ; "
                         "🟠 = trouvé seulement par les mots-clés.",
         "onglet_resume": "Résumé de chapitre",
+        "onglet_lire": "Lire",
+        "lire_intro": "Le texte du livre, section par section, avec les figures. Gratuit : aucun appel à Claude.",
+        "lire_chapitre": "Chapitre",
+        "lire_sections": "Sections à afficher (de … à …)",
         "resume_intro": "Le chapitre entier (texte et légendes, sans les images) est envoyé à Claude, "
                         "qui en fait un résumé complet. Le résumé est enregistré : le relire ensuite est gratuit.",
         "resume_choix": "Chapitre à résumer",
@@ -334,6 +339,10 @@ TEXTES = {
         "comp_communs": "{n} of {k} passages found by both keywords and meaning. "
                         "🟢 = found by both methods; 🔵 = found only by meaning; 🟠 = found only by keywords.",
         "onglet_resume": "Chapter summary",
+        "onglet_lire": "Read",
+        "lire_intro": "The book's text, section by section, with its figures. Free: no Claude call.",
+        "lire_chapitre": "Chapter",
+        "lire_sections": "Sections to show (from … to …)",
         "resume_intro": "The whole chapter (text and legends, without images) is sent to Claude, "
                         "which writes a full summary. The summary is saved, so reading it again is free.",
         "resume_choix": "Chapter to summarize",
@@ -652,11 +661,11 @@ def texte_cout(usage: dict) -> str:
 
 # Les onglets propres à l'immunologie (glossaire de Janeway, cellules immunitaires, SMR, guide)
 # n'apparaissent que si Janeway est choisi.
-noms_onglets = [T["onglet_question"], T["onglet_comparer"], T["onglet_resume"]]
+noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_comparer"], T["onglet_resume"]]
 if avec_janeway:
     noms_onglets += [T["onglet_glossaire"], T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
 onglets = list(st.tabs(noms_onglets)) + [None] * 4
-tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:7]
+tab_q, tab_l, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:8]
 
 if tab_man is not None:
     with tab_man:
@@ -1089,3 +1098,44 @@ with tab_q:
             for m in trouves:
                 st.markdown(f"**{m.figure if m.type == 'figure' else m.section if m.type == 'texte' else m.id}**")
                 st.write(m.texte)
+
+
+@st.cache_data(show_spinner=False)
+def morceaux_du_chapitre(dossier_chap: str, sigle: str) -> list:
+    return charger_chapitre(dossier_chap, sigle)
+
+
+# Onglet Lire : le texte d'un chapitre, d'une section à une autre, avec les figures citées.
+# Le texte copié n'a pas de numéros de page : on choisit donc des sections (« 1-12 » à « 1-14 »).
+with tab_l:
+    st.caption(T["lire_intro"])
+    chap_l = st.selectbox(T["lire_chapitre"], list(disponibles), format_func=nom_chapitre, key="lire_chap")
+    ch_l = disponibles[chap_l]
+    morceaux_l = morceaux_du_chapitre(str(ch_l.dossier), ch_l.sigle)
+    sections_l = list(dict.fromkeys(m.section for m in morceaux_l if m.type == "texte"))
+    if sections_l:
+        court = lambda x: x if len(x) <= 70 else x[:67] + "…"  # noqa: E731
+        if len(sections_l) > 1:
+            debut, fin = st.select_slider(T["lire_sections"], options=sections_l,
+                                          value=(sections_l[0], sections_l[min(2, len(sections_l) - 1)]),
+                                          format_func=court, key=f"lire_plage_{chap_l}")
+        else:
+            debut = fin = sections_l[0]
+        choisies = sections_l[sections_l.index(debut):sections_l.index(fin) + 1]
+        legendes_l = {m.figure: m for m in morceaux_l if m.type == "figure"}
+        montrees: set = set()
+        for sec in choisies:
+            st.markdown(f"### {sec}")
+            for m in (m for m in morceaux_l if m.type == "texte" and m.section == sec):
+                for paragraphe in m.texte.split("\n\n"):
+                    # Échapper les caractères que Markdown interpréterait ($ = formule, * et _ = italique…).
+                    st.markdown(re.sub(r"([$*_~`#<>\\])", r"\\\1", paragraphe))
+                # Les figures citées dans ce passage, la première fois seulement.
+                for fig in m.figures_citees:
+                    f = legendes_l.get(fig)
+                    if f is None or fig in montrees:
+                        continue
+                    montrees.add(fig)
+                    if f.image:
+                        afficher_image(f.image, max(150, Image.open(f.image).width * taille // 100))
+                    st.caption(f.texte)
