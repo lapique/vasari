@@ -36,9 +36,13 @@ TEXTES = {
         "manuel": "Manuel d'utilisation (PDF)",
         "sous_titre": "Réponses tirées du texte et des figures du livre",
         "source": "Source : {titre}",
-        "livre": "Titre du livre",
-        "livre_aide": "Utilisé dans les réponses de Claude. "
-                      "Pour le garder, lancez avec RAG_TITRE=\"…\".",
+        "sources": "Sources : {titres}",
+        "livre": "Titre de Janeway (livre principal)",
+        "livre_aide": "Titre du livre dont les chapitres sont directement dans le dossier des données "
+                      "(chapitre15, chapitre16…). Utilisé dans les réponses de Claude. "
+                      "Les autres livres (ex. Alberts) prennent leur titre dans leur fichier livre.txt. "
+                      "Pour garder ce titre, lancez avec RAG_TITRE=\"…\".",
+        "autres_livres_barre": "Autres livres (titre lu dans leur livre.txt) :",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
         "dossier": "Dossier des données",
@@ -58,7 +62,6 @@ TEXTES = {
         "k": "Nombre d'extraits envoyés à Claude",
         "aucun_chapitre": "Choisissez au moins un chapitre dans la barre de gauche.",
         "index": "Index ({chap}) : {txt} morceaux de texte et {fig} légendes de figures.",
-        "autres_livres": "Autres livres : ",
         "question": "Votre question (en français ou en anglais)",
         "exemple": "Ex. : Comment fonctionnent les vaccins conjugués ?",
         "demander": "Demander",
@@ -229,9 +232,13 @@ TEXTES = {
         "manuel": "User guide (PDF)",
         "sous_titre": "Answers drawn from the book's text and figures",
         "source": "Source: {titre}",
-        "livre": "Book title",
-        "livre_aide": "Used in Claude's answers. "
-                      "To keep it, start the app with RAG_TITRE=\"…\".",
+        "sources": "Sources: {titres}",
+        "livre": "Janeway title (main book)",
+        "livre_aide": "Title of the book whose chapters sit directly in the data folder "
+                      "(chapitre15, chapitre16…). Used in Claude's answers. "
+                      "Other books (e.g. Alberts) take their title from their livre.txt file. "
+                      "To keep this title, start the app with RAG_TITRE=\"…\".",
+        "autres_livres_barre": "Other books (title read from their livre.txt):",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
         "dossier": "Data folder",
@@ -251,7 +258,6 @@ TEXTES = {
         "k": "Number of excerpts sent to Claude",
         "aucun_chapitre": "Select at least one chapter in the sidebar.",
         "index": "Index ({chap}): {txt} text chunks and {fig} figure legends.",
-        "autres_livres": "Other books: ",
         "question": "Your question (in English or French)",
         "exemple": "E.g.: How do conjugate vaccines work?",
         "demander": "Ask",
@@ -440,21 +446,15 @@ with st.sidebar:
         st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
                            on_click="ignore", icon="📘", width="stretch")
     titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
+    # Rempli plus bas, une fois les livres du dossier des données connus.
+    place_autres_livres = st.empty()
 
 st.title(T["titre"])
 st.markdown(f"*{T['sous_titre']}*")
+# La ligne « Source » est écrite plus bas, une fois les autres livres connus.
+place_source = st.empty()
 couverture = next((c for c in (Path(DOSSIER_DEFAUT).expanduser() / f"couverture.{e}"
                                 for e in ("png", "jpg", "jpeg")) if c.exists()), None)
-if couverture:
-    # Image de couverture (fichier couverture.png dans le dossier des données, hors du dépôt).
-    type_img = "png" if couverture.suffix == ".png" else "jpeg"
-    donnees_couv = base64.b64encode(couverture.read_bytes()).decode()
-    st.markdown(f'<div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem">'
-                f'<img src="data:image/{type_img};base64,{donnees_couv}" style="height:76px">'
-                f'<span style="color:#808495;font-size:0.9rem">{html.escape(T["source"].format(titre=titre))}</span>'
-                f'</div>', unsafe_allow_html=True)
-else:
-    st.caption(T["source"].format(titre=titre))
 
 
 @st.cache_resource(show_spinner=False)
@@ -568,7 +568,21 @@ nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(nom_chapitre(c) for c in choisis),
                              txt=nb_txt, fig=nb_fig))
 if livres:
-    st.caption(T["autres_livres"] + " · ".join(f"{s} = {l.titre}" for s, l in livres.items()))
+    place_autres_livres.caption(T["autres_livres_barre"] + "\n\n" + "\n\n".join(
+        f"**{s}** : {l.titre}" for s, l in livres.items()))
+texte_source = (T["sources"].format(titres=" · ".join([titre] + [l.titre for l in livres.values()]))
+                if livres else T["source"].format(titre=titre))
+with place_source.container():
+    if couverture:
+        # Image de couverture (fichier couverture.png dans le dossier des données, hors du dépôt).
+        type_img = "png" if couverture.suffix == ".png" else "jpeg"
+        donnees_couv = base64.b64encode(couverture.read_bytes()).decode()
+        st.markdown(f'<div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem">'
+                    f'<img src="data:image/{type_img};base64,{donnees_couv}" style="height:76px">'
+                    f'<span style="color:#808495;font-size:0.9rem">{html.escape(texte_source)}</span>'
+                    f'</div>', unsafe_allow_html=True)
+    else:
+        st.caption(texte_source)
 
 def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
     """Montant en dollars et en centimes, avec la virgule en français."""
