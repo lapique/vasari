@@ -43,8 +43,8 @@ TEXTES = {
                       "Pour garder ce titre, lancez avec RAG_TITRE=\"…\".",
         "choix_livre": "Livre",
         "tous_livres": "Les deux livres",
-        "titre_livre": "🧬 Questions-réponses : {court}",
-        "titre_tous": "🧬 Questions-réponses en biologie",
+        "titre_livre": "🔬 Questions-réponses : {court}",
+        "titre_tous": "🔬 Questions-réponses en biologie",
         "sous_titre_tous": "Réponses tirées du texte et des figures des livres",
         "exemple_autre": "Ex. : Comment les protéines entrent-elles dans les mitochondries ?",
         "index_en_cours": "Construction de l'index…",
@@ -243,8 +243,8 @@ TEXTES = {
                       "To keep this title, start the app with RAG_TITRE=\"…\".",
         "choix_livre": "Book",
         "tous_livres": "Both books",
-        "titre_livre": "🧬 {court} Q&A",
-        "titre_tous": "🧬 Biology Q&A",
+        "titre_livre": "🔬 {court} Q&A",
+        "titre_tous": "🔬 Biology Q&A",
         "sous_titre_tous": "Answers drawn from the books' text and figures",
         "exemple_autre": "E.g.: How are proteins imported into mitochondria?",
         "index_en_cours": "Building the index…",
@@ -448,11 +448,6 @@ with st.sidebar:
 T = TEXTES[langue]
 
 with st.sidebar:
-    # Manuel d'utilisation en PDF, dans la langue choisie (rag/docs/generer_manuels.py le refait).
-    manuel = Path(__file__).parent / "docs" / ("manuel-fr.pdf" if langue == "Français" else "manual-en.pdf")
-    if manuel.exists():
-        st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
-                           on_click="ignore", icon="📘", width="stretch")
     # Choix du livre en premier : titre, couverture, sources, chapitres et exemple suivent ce choix.
     # (Le dossier des données est réglé plus bas ; on reprend sa valeur du dernier affichage.)
     try:
@@ -480,6 +475,17 @@ with st.sidebar:
     else:
         titre = st.session_state.get("titre_janeway", TITRE_DEFAUT).strip() or TITRE_DEFAUT
     sigles_choisis = list(livres) if choix_livre == "*" else ([choix_livre] if choix_livre else [])
+    # Manuel d'utilisation en PDF (celui de l'appli d'immunologie) : seulement avec Janeway.
+    manuel = Path(__file__).parent / "docs" / ("manuel-fr.pdf" if langue == "Français" else "manual-en.pdf")
+    if avec_janeway and manuel.exists():
+        st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
+                           on_click="ignore", icon="📘", width="stretch")
+
+# Titre de l'onglet du navigateur et icône selon le livre choisi.
+if choix_livre and choix_livre != "*":
+    st.set_page_config(page_title=f"{livres[choix_livre].court} Q&A", page_icon="🔬")
+elif choix_livre == "*":
+    st.set_page_config(page_title="Biology Q&A", page_icon="🔬")
 
 
 def couverture_de(d: Path) -> Path | None:
@@ -575,7 +581,8 @@ with st.sidebar:
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
     avec_glossaire = avec_janeway and bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
-    avec_gwas = st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
+    # Outils GWAS (immunologie/génétique) : seulement avec Janeway.
+    avec_gwas = avec_janeway and st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
     if vecteurs_disponibles():
         avec_vecteurs = st.checkbox(T["vecteurs"], value=True, help=T["vecteurs_aide"])
     else:
@@ -643,141 +650,143 @@ def texte_cout(usage: dict) -> str:
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-# L'onglet Glossaire (celui de Janeway) n'apparaît que si Janeway est choisi.
-noms_onglets = [T["onglet_question"], T["onglet_comparer"], T["onglet_resume"]] \
-    + ([T["onglet_glossaire"]] if avec_janeway else []) + [T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
-onglets = list(st.tabs(noms_onglets))
-if not avec_janeway:
-    onglets.insert(3, None)
-tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets
+# Les onglets propres à l'immunologie (glossaire de Janeway, cellules immunitaires, SMR, guide)
+# n'apparaissent que si Janeway est choisi.
+noms_onglets = [T["onglet_question"], T["onglet_comparer"], T["onglet_resume"]]
+if avec_janeway:
+    noms_onglets += [T["onglet_glossaire"], T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
+onglets = list(st.tabs(noms_onglets)) + [None] * 4
+tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:7]
 
-with tab_man:
-    # Le manuel affiché dans la page (même texte que le PDF, rag/docs/generer_manuels.py le refait).
-    page_manuel = Path(__file__).parent / "docs" / ("manuel-fr.html" if langue == "Français" else "manual-en.html")
-    if page_manuel.exists():
-        if hasattr(st, "iframe"):  # Streamlit récent
-            st.iframe(page_manuel, height="content")
+if tab_man is not None:
+    with tab_man:
+        # Le manuel affiché dans la page (même texte que le PDF, rag/docs/generer_manuels.py le refait).
+        page_manuel = Path(__file__).parent / "docs" / ("manuel-fr.html" if langue == "Français" else "manual-en.html")
+        if page_manuel.exists():
+            if hasattr(st, "iframe"):  # Streamlit récent
+                st.iframe(page_manuel, height="content")
+            else:
+                components.html(page_manuel.read_text(encoding="utf-8"), height=900, scrolling=True)
         else:
-            components.html(page_manuel.read_text(encoding="utf-8"), height=900, scrolling=True)
-    else:
-        st.info(T["manuel_absent"])
+            st.info(T["manuel_absent"])
 
 
 # Onglet Analyses génétiques : résultats de rag/smr.py, sans appel à Claude (sauf bouton « Expliquer »).
-with tab_smr:
-    st.caption(T["smr_intro"])
-    noms_smr = resultats_smr.analyses(dossier)
-    if not noms_smr:
-        st.info(T["smr_aucune"].format(d=resultats_smr.dossier(dossier)))
-    else:
-        import altair as alt
-        aide_smr = "\n\n".join(resultats_smr.description(dossier, n, langue) for n in noms_smr)
-        nom_smr = st.selectbox(T["smr_choix"], noms_smr, help=aide_smr)
-        st.caption(resultats_smr.description(dossier, nom_smr, langue))
-        res_smr = resultats_smr.charger(dossier, nom_smr)
-        coh = resultats_smr.cohorte()
-        retenus = resultats_smr.avec_cohorte(resultats_smr.meilleurs(res_smr), nom_smr, coh)
-        r_coh = resultats_smr.resume_cohorte(nom_smr, coh)
-        if r_coh:
-            part = "–" if r_coh["nettes"] == 0 else f"{r_coh['part']:.0%}"
-            st.info(T["smr_cohorte"].format(testees=r_coh["testees"], nettes=r_coh["nettes"],
-                                            meme=r_coh["meme_sens"], part=part))
-        elif coh is None:
-            st.caption(T["smr_cohorte_absente"].format(f=resultats_smr.COHORTE_DEFAUT))
-        compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
-                  .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
-                                            kept=("retenu", "sum"))
-                  .sort_values("kept", ascending=False).reset_index())
-        st.markdown(f"**{T['smr_graphe']}**", help=T["aide_graphe"])
-        st.altair_chart(alt.Chart(compte).mark_bar().encode(
-            x=alt.X("kept:Q", title=None), y=alt.Y("cell_type:N", sort="-x", title=None),
-            tooltip=["cell_type", "kept", "smr", "coloc"]).properties(height=max(250, 18 * len(compte))),
-            width="stretch")
-        genes = resultats_smr.par_gene(res_smr)
-        if "cohort" in retenus:
-            # Meilleur verdict du gène dans la cohorte, tous types de cellules confondus.
-            ordre_v = {"✓": 0, "✗": 1, "~": 2, "": 3}
-            verdicts = retenus.groupby("symbol")["cohort"].agg(lambda v: min(v, key=lambda x: ordre_v.get(x, 3)))
-            genes["cohort"] = genes["symbol"].map(verdicts).fillna("")
-        st.markdown(f"**{T['smr_genes']}** ({len(genes)})", help=T["aide_genes"])
-
-        def colonnes_aide(cols) -> dict:
-            """Bulles d'aide des colonnes (survol du titre), et format des p-valeurs."""
-            conf = {}
-            for c in cols:
-                aide = T.get(f"col_{c}")
-                if c.startswith("p_") or c == "best_p_smr":
-                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
-                elif c == "cohort_p":
-                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
-                elif c in ("b_smr", "pp_h4", "cohort_coef"):
-                    conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.2f")
-                elif aide:
-                    conf[c] = st.column_config.Column(c, help=aide)
-            return conf
-        c1, c2 = st.columns([2, 3])
-        filtre_smr = c1.text_input(T["smr_filtre"], key="filtre_smr").strip().lower()
-        vue = c2.radio(T["smr_vue"], [T["smr_vue_gene"], T["smr_vue_ligne"]], horizontal=True)
-        if vue == T["smr_vue_gene"]:
-            tableau = genes
-            if filtre_smr:
-                tableau = genes[genes["symbol"].str.lower().str.contains(filtre_smr, regex=False)
-                                | genes["cell_types"].str.lower().str.contains(filtre_smr, regex=False)]
-            st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
+if tab_smr is not None:
+    with tab_smr:
+        st.caption(T["smr_intro"])
+        noms_smr = resultats_smr.analyses(dossier)
+        if not noms_smr:
+            st.info(T["smr_aucune"].format(d=resultats_smr.dossier(dossier)))
         else:
-            # Une ligne par gène × type cellulaire (comme dans le fichier de log).
-            tableau = retenus[[c for c in ["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4",
-                                           "cohort", "cohort_coef", "cohort_p"] if c in retenus]]
-            if filtre_smr:
-                tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
-                                  | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
-            st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
-        if not genes.empty:
-            gene = st.selectbox(T["smr_gene"], list(genes["symbol"]), help=T["aide_detail"])
-            lignes = retenus[retenus["symbol"] == gene]
-            detail = lignes[[c for c in ["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4",
-                                         "p_eqtl", "p_gwas", "cohort", "cohort_coef", "cohort_p"] if c in lignes]]
-            st.dataframe(detail, hide_index=True, width="stretch", column_config=colonnes_aide(detail.columns))
-            meilleur = lignes.iloc[0]
-            q = T["smr_question"].format(
-                trait=nom_smr, gene=gene, cellules=", ".join(dict.fromkeys(lignes["cell_type"])),
-                sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
-                b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
-            if "cohort_p" in lignes and lignes["cohort_p"].notna().any():
-                # Ajoute à la question le résultat le plus net dans la cohorte de l'utilisateur.
-                rc = lignes.loc[lignes["cohort_p"].idxmin()]
-                q += T["smr_question_cohorte"].format(
-                    gene=gene, cellule=resultats_smr.TYPES_COHORTE.get(rc["cell_type"], rc["cell_type"]),
-                    coef=rc["cohort_coef"], p=rc["cohort_p"],
-                    accord=T["smr_accord"] if (rc["cohort_coef"] > 0) == (rc["b_smr"] > 0) else T["smr_desaccord"])
-            st.caption(q)
-            # La réponse s'affiche ici même, sous le bouton (et reste affichée ensuite).
-            cle_rep = f"smr_rep_{nom_smr}_{gene}"
-            if st.button(T["smr_expliquer"], type="primary"):
-                cl = client(cle or None)
-                try:
-                    with st.spinner(T["recherche"]):
-                        usage_s: dict = {}
-                        requete_s = requete_anglaise(cl, q, usage_s)
-                        trouves_s = rechercher(index, requete_s, k,
-                                               index_glossaire if avec_glossaire else None,
-                                               vect=vect, vect_glossaire=vect_glossaire, reranker=reranker)
+            import altair as alt
+            aide_smr = "\n\n".join(resultats_smr.description(dossier, n, langue) for n in noms_smr)
+            nom_smr = st.selectbox(T["smr_choix"], noms_smr, help=aide_smr)
+            st.caption(resultats_smr.description(dossier, nom_smr, langue))
+            res_smr = resultats_smr.charger(dossier, nom_smr)
+            coh = resultats_smr.cohorte()
+            retenus = resultats_smr.avec_cohorte(resultats_smr.meilleurs(res_smr), nom_smr, coh)
+            r_coh = resultats_smr.resume_cohorte(nom_smr, coh)
+            if r_coh:
+                part = "–" if r_coh["nettes"] == 0 else f"{r_coh['part']:.0%}"
+                st.info(T["smr_cohorte"].format(testees=r_coh["testees"], nettes=r_coh["nettes"],
+                                                meme=r_coh["meme_sens"], part=part))
+            elif coh is None:
+                st.caption(T["smr_cohorte_absente"].format(f=resultats_smr.COHORTE_DEFAUT))
+            compte = (res_smr.assign(retenu=res_smr["smr_sig"] & res_smr["coloc"])
+                      .groupby("cell_type").agg(smr=("smr_sig", "sum"), coloc=("coloc", "sum"),
+                                                kept=("retenu", "sum"))
+                      .sort_values("kept", ascending=False).reset_index())
+            st.markdown(f"**{T['smr_graphe']}**", help=T["aide_graphe"])
+            st.altair_chart(alt.Chart(compte).mark_bar().encode(
+                x=alt.X("kept:Q", title=None), y=alt.Y("cell_type:N", sort="-x", title=None),
+                tooltip=["cell_type", "kept", "smr", "coloc"]).properties(height=max(250, 18 * len(compte))),
+                width="stretch")
+            genes = resultats_smr.par_gene(res_smr)
+            if "cohort" in retenus:
+                # Meilleur verdict du gène dans la cohorte, tous types de cellules confondus.
+                ordre_v = {"✓": 0, "✗": 1, "~": 2, "": 3}
+                verdicts = retenus.groupby("symbol")["cohort"].agg(lambda v: min(v, key=lambda x: ordre_v.get(x, 3)))
+                genes["cohort"] = genes["symbol"].map(verdicts).fillna("")
+            st.markdown(f"**{T['smr_genes']}** ({len(genes)})", help=T["aide_genes"])
+
+            def colonnes_aide(cols) -> dict:
+                """Bulles d'aide des colonnes (survol du titre), et format des p-valeurs."""
+                conf = {}
+                for c in cols:
+                    aide = T.get(f"col_{c}")
+                    if c.startswith("p_") or c == "best_p_smr":
+                        conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
+                    elif c == "cohort_p":
+                        conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.1e")
+                    elif c in ("b_smr", "pp_h4", "cohort_coef"):
+                        conf[c] = st.column_config.NumberColumn(c, help=aide, format="%.2f")
+                    elif aide:
+                        conf[c] = st.column_config.Column(c, help=aide)
+                return conf
+            c1, c2 = st.columns([2, 3])
+            filtre_smr = c1.text_input(T["smr_filtre"], key="filtre_smr").strip().lower()
+            vue = c2.radio(T["smr_vue"], [T["smr_vue_gene"], T["smr_vue_ligne"]], horizontal=True)
+            if vue == T["smr_vue_gene"]:
+                tableau = genes
+                if filtre_smr:
+                    tableau = genes[genes["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                    | genes["cell_types"].str.lower().str.contains(filtre_smr, regex=False)]
+                st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
+            else:
+                # Une ligne par gène × type cellulaire (comme dans le fichier de log).
+                tableau = retenus[[c for c in ["cell_type", "symbol", "top_snp", "b_smr", "p_smr", "pp_h4",
+                                               "cohort", "cohort_coef", "cohort_p"] if c in retenus]]
+                if filtre_smr:
+                    tableau = tableau[tableau["symbol"].str.lower().str.contains(filtre_smr, regex=False)
+                                      | tableau["cell_type"].str.lower().str.contains(filtre_smr, regex=False)]
+                st.dataframe(tableau, hide_index=True, width="stretch", column_config=colonnes_aide(tableau.columns))
+            if not genes.empty:
+                gene = st.selectbox(T["smr_gene"], list(genes["symbol"]), help=T["aide_detail"])
+                lignes = retenus[retenus["symbol"] == gene]
+                detail = lignes[[c for c in ["cell_type", "symbol", "gene", "top_snp", "b_smr", "p_smr", "pp_h4",
+                                             "p_eqtl", "p_gwas", "cohort", "cohort_coef", "cohort_p"] if c in lignes]]
+                st.dataframe(detail, hide_index=True, width="stretch", column_config=colonnes_aide(detail.columns))
+                meilleur = lignes.iloc[0]
+                q = T["smr_question"].format(
+                    trait=nom_smr, gene=gene, cellules=", ".join(dict.fromkeys(lignes["cell_type"])),
+                    sens=T["smr_sens_moins"] if meilleur["b_smr"] < 0 else T["smr_sens_plus"],
+                    b=meilleur["b_smr"], p=meilleur["p_smr"], pp=meilleur["pp_h4"])
+                if "cohort_p" in lignes and lignes["cohort_p"].notna().any():
+                    # Ajoute à la question le résultat le plus net dans la cohorte de l'utilisateur.
+                    rc = lignes.loc[lignes["cohort_p"].idxmin()]
+                    q += T["smr_question_cohorte"].format(
+                        gene=gene, cellule=resultats_smr.TYPES_COHORTE.get(rc["cell_type"], rc["cell_type"]),
+                        coef=rc["cohort_coef"], p=rc["cohort_p"],
+                        accord=T["smr_accord"] if (rc["cohort_coef"] > 0) == (rc["b_smr"] > 0) else T["smr_desaccord"])
+                st.caption(q)
+                # La réponse s'affiche ici même, sous le bouton (et reste affichée ensuite).
+                cle_rep = f"smr_rep_{nom_smr}_{gene}"
+                if st.button(T["smr_expliquer"], type="primary"):
+                    cl = client(cle or None)
+                    try:
+                        with st.spinner(T["recherche"]):
+                            usage_s: dict = {}
+                            requete_s = requete_anglaise(cl, q, usage_s)
+                            trouves_s = rechercher(index, requete_s, k,
+                                                   index_glossaire if avec_glossaire else None,
+                                                   vect=vect, vect_glossaire=vect_glossaire, reranker=reranker)
+                        st.subheader(T["reponse"])
+                        texte_s = st.write_stream(repondre(cl, q, trouves_s, langue, nb_images, titre, [], usage_s))
+                        st.session_state[cle_rep] = (texte_s, usage_s)
+                    except anthropic.AuthenticationError:
+                        st.error(T["err_cle"])
+                    except anthropic.APIConnectionError:
+                        st.error(T["err_connexion"])
+                    except anthropic.APIStatusError as e:
+                        st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+                    except TypeError:
+                        st.error(T["err_sans_cle"])
+                elif cle_rep in st.session_state:
                     st.subheader(T["reponse"])
-                    texte_s = st.write_stream(repondre(cl, q, trouves_s, langue, nb_images, titre, [], usage_s))
-                    st.session_state[cle_rep] = (texte_s, usage_s)
-                except anthropic.AuthenticationError:
-                    st.error(T["err_cle"])
-                except anthropic.APIConnectionError:
-                    st.error(T["err_connexion"])
-                except anthropic.APIStatusError as e:
-                    st.error(T["err_api"].format(code=e.status_code, msg=e.message))
-                except TypeError:
-                    st.error(T["err_sans_cle"])
-            elif cle_rep in st.session_state:
-                st.subheader(T["reponse"])
-                st.markdown(st.session_state[cle_rep][0])
-            if cle_rep in st.session_state:
-                st.caption(texte_cout(st.session_state[cle_rep][1]))
+                    st.markdown(st.session_state[cle_rep][0])
+                if cle_rep in st.session_state:
+                    st.caption(texte_cout(st.session_state[cle_rep][1]))
 
 
 @st.cache_data(show_spinner=False)
@@ -793,44 +802,45 @@ def coloc_de(racine: str):
     return df
 
 
-coloc = coloc_de(dossier)
+coloc = coloc_de(dossier) if avec_janeway else None
 
 # Onglet Cellules immunitaires × traits : colocalisations TenK10K, sans appel à Claude.
-with tab_cel:
-    st.caption(T["cel_intro"])
-    if coloc is None:
-        st.info(T["cel_absent"].format(d=tenk10k.dossier_donnees(dossier)))
-    elif coloc.empty:
-        st.warning(T["cel_vide"])
-    else:
-        import altair as alt
-        st.caption(T["cel_resume"].format(n=f"{len(coloc):,}".replace(",", " "),
-                                          t=coloc["trait"].nunique(), c=coloc["cell_type"].nunique()))
-        seuil = st.slider(T["cel_seuil"], 0.5, 0.99, tenk10k.SEUIL_DEFAUT, 0.01)
-        classement = tenk10k.classement_traits(coloc, seuil)
-        st.markdown(f"**{T['cel_classement']}**")
-        st.dataframe(classement, hide_index=True, width="stretch")
-        tab = tenk10k.tableau(coloc, seuil)
-        if not tab.empty:
-            st.markdown(f"**{T['cel_carte']}**")
-            ordre = list(classement["trait"])
-            carte = alt.Chart(tab).mark_rect().encode(
-                x=alt.X("cell_type:N", title=None, sort="-color"),
-                y=alt.Y("trait:N", title=None, sort=ordre),
-                color=alt.Color("n_genes:Q", scale=alt.Scale(scheme="blues"), title="n"),
-                tooltip=["trait", "cell_type", "n_genes"],
-            ).properties(height=max(300, 14 * len(ordre)))
-            st.altair_chart(carte, width="stretch")
-        gene = st.text_input(T["cel_gene"]).strip()
-        if gene:
-            choix = (coloc["gene"].str.lower() == gene.lower()) | (coloc["symbol"].str.lower() == gene.lower())
-            st.dataframe(coloc[choix & (coloc["pp_h4"] >= seuil)].sort_values("pp_h4", ascending=False)
-                         [["trait", "category", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]],
-                         hide_index=True, width="stretch")
-        if st.button(T["cel_relire"]):
-            tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
-            coloc_de.clear()
-            st.rerun()
+if tab_cel is not None:
+    with tab_cel:
+        st.caption(T["cel_intro"])
+        if coloc is None:
+            st.info(T["cel_absent"].format(d=tenk10k.dossier_donnees(dossier)))
+        elif coloc.empty:
+            st.warning(T["cel_vide"])
+        else:
+            import altair as alt
+            st.caption(T["cel_resume"].format(n=f"{len(coloc):,}".replace(",", " "),
+                                              t=coloc["trait"].nunique(), c=coloc["cell_type"].nunique()))
+            seuil = st.slider(T["cel_seuil"], 0.5, 0.99, tenk10k.SEUIL_DEFAUT, 0.01)
+            classement = tenk10k.classement_traits(coloc, seuil)
+            st.markdown(f"**{T['cel_classement']}**")
+            st.dataframe(classement, hide_index=True, width="stretch")
+            tab = tenk10k.tableau(coloc, seuil)
+            if not tab.empty:
+                st.markdown(f"**{T['cel_carte']}**")
+                ordre = list(classement["trait"])
+                carte = alt.Chart(tab).mark_rect().encode(
+                    x=alt.X("cell_type:N", title=None, sort="-color"),
+                    y=alt.Y("trait:N", title=None, sort=ordre),
+                    color=alt.Color("n_genes:Q", scale=alt.Scale(scheme="blues"), title="n"),
+                    tooltip=["trait", "cell_type", "n_genes"],
+                ).properties(height=max(300, 14 * len(ordre)))
+                st.altair_chart(carte, width="stretch")
+            gene = st.text_input(T["cel_gene"]).strip()
+            if gene:
+                choix = (coloc["gene"].str.lower() == gene.lower()) | (coloc["symbol"].str.lower() == gene.lower())
+                st.dataframe(coloc[choix & (coloc["pp_h4"] >= seuil)].sort_values("pp_h4", ascending=False)
+                             [["trait", "category", "cell_type", "symbol", "gene", "pp_h4", "top_snp"]],
+                             hide_index=True, width="stretch")
+            if st.button(T["cel_relire"]):
+                tenk10k.fichier_cache(dossier).unlink(missing_ok=True)
+                coloc_de.clear()
+                st.rerun()
 
 # Onglet Comparer : les passages trouvés par BM25 seul, par les vecteurs seuls et par l'hybride,
 # côte à côte. Pas de réponse de Claude (seulement la traduction, facultative).
