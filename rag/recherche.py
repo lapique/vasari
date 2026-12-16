@@ -4,6 +4,11 @@ Fichiers attendus dans le dossier d'un chapitre (ex. chapitre16/) :
   rag-ch16.txt            le texte, un paragraphe par ligne
   rag-legendes-ch16.txt   une légende par ligne, commençant par « Fig. 16.X »
   fig16-1.png …           les images des figures
+
+Plusieurs livres : les chapitres du livre principal (Janeway) sont directement dans la racine
+(~/immuno-data/chapitre16/…) ; chaque autre livre a son propre sous-dossier avec un fichier livre.txt
+(ex. ~/immuno-data/alberts/livre.txt + alberts/molecular-ch12/…). Ses identifiants commencent par
+son sigle (« MBoC 12-3#1 », « MBoC Fig. 12.3 ») pour ne pas se mélanger avec ceux de Janeway.
 """
 
 from __future__ import annotations
@@ -32,6 +37,47 @@ class Morceau:
     figure: str | None = None        # ex. « Fig. 16.7 » pour une légende
     image: Path | None = None        # chemin de l'image pour une légende
     figures_citees: list[str] = field(default_factory=list)
+    livre: str = ""                  # sigle du livre (« MBoC »), "" pour le livre principal
+
+
+@dataclass
+class Livre:
+    """Un livre autre que le livre principal, décrit par son fichier livre.txt :
+        titre: Molecular Biology of the Cell, Seventh Edition, by Bruce Alberts et al.
+        court: Molecular Biology of the Cell
+        sigle: MBoC
+    """
+    titre: str
+    court: str
+    sigle: str
+    dossier: Path
+
+
+def lire_livre(dossier: str | Path) -> Livre:
+    dossier = Path(dossier).expanduser()
+    infos: dict[str, str] = {}
+    fichier = dossier / "livre.txt"
+    if fichier.exists():
+        for ligne in fichier.read_text(encoding="utf-8").splitlines():
+            cle, _, valeur = ligne.partition(":")
+            if valeur.strip():
+                infos[cle.strip().lower()] = valeur.strip()
+    titre = infos.get("titre") or infos.get("title") or dossier.name
+    sigle = re.sub(r"\s+", "", infos.get("sigle") or infos.get("abbreviation") or dossier.name)
+    court = infos.get("court") or infos.get("short") or titre.split(",")[0]
+    return Livre(titre=titre, court=court, sigle=sigle, dossier=dossier)
+
+
+@dataclass
+class Chapitre:
+    cle: str            # identifiant unique : « 16 » (livre principal) ou « MBoC 12 »
+    numero: int
+    dossier: Path
+    livre: Livre | None = None       # None = livre principal
+
+    @property
+    def sigle(self) -> str:
+        return self.livre.sigle if self.livre else ""
 
 
 def _est_titre(ligne: str) -> bool:
@@ -49,7 +95,9 @@ def _figures_citees(texte: str) -> list[str]:
     return vues
 
 
-def charger_chapitre(dossier: str | Path) -> list[Morceau]:
+def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
+    """Les morceaux d'un chapitre. sigle (ex. « MBoC ») préfixe les identifiants d'un autre livre."""
+    p = f"{sigle} " if sigle else ""
     dossier = Path(dossier).expanduser()
     fichiers_texte = sorted(dossier.glob("rag-ch*.txt"))
     if not fichiers_texte:
@@ -60,7 +108,8 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
     morceaux: list[Morceau] = []
 
     # --- Texte : on parcourt ligne par ligne en suivant la section courante.
-    section = f"{chapitre} (introduction)"
+    section = f"{p}{chapitre} (introduction)"
+    cle = chapitre              # numéro de la section courante (« 16-7 ») ou du chapitre
     attente_titre = False
     tampon: list[str] = []
     compteur: Counter[str] = Counter()
@@ -69,11 +118,11 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
         if not tampon:
             return
         texte = "\n\n".join(tampon)
-        cle = section.split(" ")[0]
         compteur[cle] += 1
         morceaux.append(Morceau(
-            id=f"{cle}#{compteur[cle]}", type="texte", chapitre=chapitre,
-            section=section, texte=texte, figures_citees=_figures_citees(texte),
+            id=f"{p}{cle}#{compteur[cle]}", type="texte", chapitre=chapitre,
+            section=section, texte=texte, figures_citees=[p + f for f in _figures_citees(texte)],
+            livre=sigle,
         ))
         tampon.clear()
 
@@ -85,7 +134,8 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
         m = RE_SECTION.match(ligne)
         if m:
             vider()
-            section = ligne
+            section = p + ligne
+            cle = ligne
             attente_titre = True
             continue
         if attente_titre:
@@ -94,7 +144,8 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
             continue
         if _est_titre(ligne):
             vider()
-            section = f"{chapitre} – {ligne.rstrip('.')}"
+            section = f"{p}{chapitre} – {ligne.rstrip('.')}"
+            cle = chapitre
             continue
         # Paragraphe : on l'ajoute, et on coupe si le morceau devient trop long.
         if tampon and sum(len(p.split()) for p in tampon) + len(ligne.split()) > MOTS_PAR_MORCEAU:
@@ -110,12 +161,12 @@ def charger_chapitre(dossier: str | Path) -> list[Morceau]:
             if not m:
                 continue
             chap, num, texte = m.groups()
-            nom = f"Fig. {chap}.{num}"
+            nom = f"{p}Fig. {chap}.{num}"
             image = dossier / f"fig{chap}-{num}.png"
             morceaux.append(Morceau(
                 id=nom, type="figure", chapitre=chapitre, section=nom,
                 texte=f"{nom} {texte}", figure=nom,
-                image=image if image.exists() else None,
+                image=image if image.exists() else None, livre=sigle,
             ))
     return morceaux
 
@@ -142,10 +193,44 @@ def numero_chapitre(dossier: str | Path) -> int:
     return int(re.search(r"rag-ch(\d+)", fichier.name).group(1))
 
 
-def charger_chapitres(dossiers: list[str | Path]) -> list[Morceau]:
+def _a_des_chapitres(d: Path) -> bool:
+    return any(d.glob("rag-ch*.txt"))
+
+
+def chapitres(racine: str | Path) -> list[Chapitre]:
+    """Tous les chapitres : ceux du livre principal (racine/chapitreNN), puis ceux des autres livres
+    (un sous-dossier par livre, reconnu à son fichier livre.txt ou à ses sous-dossiers de chapitres)."""
+    racine = Path(racine).expanduser()
+    if not racine.is_dir():
+        raise FileNotFoundError(f"Dossier introuvable : {racine}")
+    if _a_des_chapitres(racine):
+        return [Chapitre(str(numero_chapitre(racine)), numero_chapitre(racine), racine)]
+    liste: list[Chapitre] = []
+    livres: list[Livre] = []
+    for d in racine.iterdir():
+        if not d.is_dir() or d.name.startswith("."):
+            continue
+        if _a_des_chapitres(d):
+            n = numero_chapitre(d)
+            liste.append(Chapitre(str(n), n, d))
+        elif (d / "livre.txt").exists() or any(_a_des_chapitres(s) for s in d.iterdir() if s.is_dir()):
+            livres.append(lire_livre(d))
+    liste.sort(key=lambda c: c.numero)
+    for livre in sorted(livres, key=lambda l: l.sigle.lower()):
+        dans = [s for s in livre.dossier.iterdir() if s.is_dir() and _a_des_chapitres(s)]
+        for s in sorted(dans, key=numero_chapitre):
+            n = numero_chapitre(s)
+            liste.append(Chapitre(f"{livre.sigle} {n}", n, s, livre))
+    if not liste:
+        raise FileNotFoundError(f"Aucun dossier de chapitre (avec un fichier rag-chXX.txt) dans {racine}")
+    return liste
+
+
+def charger_chapitres(dossiers: list) -> list[Morceau]:
+    """dossiers : des chemins (livre principal) ou des couples (chemin, sigle)."""
     morceaux: list[Morceau] = []
     for d in dossiers:
-        morceaux += charger_chapitre(d)
+        morceaux += charger_chapitre(*d) if isinstance(d, (tuple, list)) else charger_chapitre(d)
     return morceaux
 
 
@@ -262,13 +347,13 @@ class Index:
         return [(self.morceaux[i], s) for s, i in scores[:k]]
 
 
-def texte_complet_chapitre(dossier: str | Path) -> str:
+def texte_complet_chapitre(dossier: str | Path, sigle: str = "") -> str:
     """Tout le chapitre en un seul texte (sections dans l'ordre, puis les légendes des figures),
     pour l'envoyer en entier à Claude (résumé de chapitre)."""
     parties: list[str] = []
     section_courante = None
     legendes: list[str] = []
-    for m in charger_chapitre(dossier):
+    for m in charger_chapitre(dossier, sigle):
         if m.type == "figure":
             legendes.append(m.texte)
             continue
@@ -335,11 +420,14 @@ def charger_references(racine: str | Path) -> dict[str, Rubrique]:
 RE_SECTION_CITEE = re.compile(r"(?<![\d.])(\d{1,2}-\d{1,2})(?![\d])")
 
 
-def sections_citees(texte: str) -> list[str]:
-    """Les numéros de paragraphe cités entre crochets dans une réponse, ex. [section 16-7]."""
+def sections_citees(texte: str, sigles: list[str] | tuple = ()) -> list[str]:
+    """Les numéros de paragraphe du livre principal cités entre crochets dans une réponse, ex. [section 16-7].
+    Les citations d'un autre livre (« [MBoC section 12-3] ») sont ignorées."""
     vues: list[str] = []
+    autre = re.compile(r"\b(?:" + "|".join(map(re.escape, sigles)) + r")\b") if sigles else None
     for crochet in re.findall(r"\[([^\]]*)\]", texte):
-        for s in RE_SECTION_CITEE.findall(crochet):
+        parties = [x for x in re.split(r"[;,]", crochet) if not (autre and autre.search(x))]
+        for s in RE_SECTION_CITEE.findall(";".join(parties)):
             if s not in vues:
                 vues.append(s)
     return vues

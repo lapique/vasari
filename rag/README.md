@@ -155,6 +155,34 @@ Pour ajouter un chapitre, il suffit de créer son dossier puis de recharger la p
 Dans la barre de gauche, « Chapitres où chercher » permet de limiter la recherche à certains chapitres.
 Un autre emplacement que `~/immuno-data` marche aussi : il suffit de l'indiquer dans la barre de gauche.
 
+### Un autre livre (ex. Molecular Biology of the Cell, d'Alberts)
+
+Chaque livre en plus de Janeway va dans son propre sous-dossier, avec un fichier `livre.txt`
+qui donne son titre et son sigle :
+
+```
+~/immuno-data/
+  chapitre15/  chapitre16/ …        Janeway (inchangé)
+  alberts/
+    livre.txt
+    molecular-ch1/   rag-ch1.txt   rag-legendes-ch1.txt   fig1-1.png …
+    molecular-ch12/  rag-ch12.txt  rag-legendes-ch12.txt  fig12-1.png …
+```
+
+`livre.txt` :
+
+```
+titre: Molecular Biology of the Cell, Seventh Edition, by Bruce Alberts et al.
+court: Molecular Biology of the Cell
+sigle: MBoC
+```
+
+Les chapitres de ce livre apparaissent dans la barre de gauche sous la forme « MBoC 12 », et tous ses
+identifiants commencent par le sigle (« MBoC 12-3 », « MBoC Fig. 12.3 ») : ils ne se mélangent pas avec
+ceux de Janeway (« 16-7 », « Fig. 16.7 »). Claude cite chaque passage avec son livre, ex. [MBoC section 12-3].
+Le glossaire et les références restent ceux de Janeway. Les résumés d'un autre livre sont enregistrés
+sous `.resumes/MBoC-chapitre12-fr.json`.
+
 ## Clé API
 
 L'appel à Claude passe par l'API d'Anthropic, qui est **séparée de l'abonnement claude.ai** et se paie

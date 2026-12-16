@@ -25,9 +25,8 @@ from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu, raison_sans_gpu
-from recherche import (Index, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
-                       dossier_glossaire, dossiers_chapitres, numero_chapitre, sections_citees,
-                       texte_complet_chapitre)
+from recherche import (Index, chapitres, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
+                       dossier_glossaire, sections_citees, texte_complet_chapitre)
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
@@ -44,7 +43,8 @@ TEXTES = {
         "reglages": "Réglages",
         "dossier": "Dossier des données",
         "dossier_aide": "Le dossier qui contient un sous-dossier par chapitre (chapitre15, chapitre16…), "
-                        "chacun avec rag-chXX.txt, rag-legendes-chXX.txt et les images.",
+                        "chacun avec rag-chXX.txt, rag-legendes-chXX.txt et les images. "
+                        "Un autre livre va dans son propre sous-dossier (ex. alberts/, avec un fichier livre.txt).",
         "dossier_erreur": "Aucun chapitre trouvé. Vérifiez le chemin du dossier.",
         "chapitre": "Chapitre",
         "chapitres": "Chapitres où chercher",
@@ -58,6 +58,7 @@ TEXTES = {
         "k": "Nombre d'extraits envoyés à Claude",
         "aucun_chapitre": "Choisissez au moins un chapitre dans la barre de gauche.",
         "index": "Index ({chap}) : {txt} morceaux de texte et {fig} légendes de figures.",
+        "autres_livres": "Autres livres : ",
         "question": "Votre question (en français ou en anglais)",
         "exemple": "Ex. : Comment fonctionnent les vaccins conjugués ?",
         "demander": "Demander",
@@ -235,6 +236,7 @@ TEXTES = {
         "reglages": "Settings",
         "dossier": "Data folder",
         "dossier_aide": "The folder with one subfolder per chapter (chapitre15, chapitre16…), "
+                        "plus one subfolder per other book (e.g. alberts/, with a livre.txt file), "
                         "each containing rag-chXX.txt, rag-legendes-chXX.txt and the images.",
         "dossier_erreur": "No chapter found. Check the folder path.",
         "chapitre": "Chapter",
@@ -249,6 +251,7 @@ TEXTES = {
         "k": "Number of excerpts sent to Claude",
         "aucun_chapitre": "Select at least one chapter in the sidebar.",
         "index": "Index ({chap}): {txt} text chunks and {fig} figure legends.",
+        "autres_livres": "Other books: ",
         "question": "Your question (in English or French)",
         "exemple": "E.g.: How do conjugate vaccines work?",
         "demander": "Ask",
@@ -493,16 +496,24 @@ def glossaire_du(dossier: str) -> Index | None:
     return Index(entrees) if entrees else None
 
 
+def nom_chapitre(c: str) -> str:
+    """« 16 » → « Chapter 16 » (livre principal) ; « MBoC 12 » reste tel quel (autre livre)."""
+    return f"{T['chapitre']} {c}" if c.isdigit() else c
+
+
 with st.sidebar:
     st.header(T["reglages"])
     dossier = st.text_input(T["dossier"], DOSSIER_DEFAUT, help=T["dossier_aide"])
     try:
-        disponibles = {numero_chapitre(d): str(d) for d in dossiers_chapitres(dossier)}
+        disponibles = {c.cle: c for c in chapitres(dossier)}
     except FileNotFoundError:
         st.error(T["dossier_erreur"])
         st.stop()
+    # Les autres livres (sigle → Livre), ex. « MBoC » → Molecular Biology of the Cell.
+    livres = {c.sigle: c.livre for c in disponibles.values() if c.livre}
+    sigles = tuple(livres)
     choisis = st.multiselect(T["chapitres"], list(disponibles), default=list(disponibles),
-                             format_func=lambda n: f"{T['chapitre']} {n}")
+                             format_func=nom_chapitre)
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
     avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
@@ -525,7 +536,7 @@ if not choisis:
     st.warning(T["aucun_chapitre"])
     st.stop()
 with st.spinner(T["index_en_cours"]):
-    index = index_des(tuple(disponibles[c] for c in choisis))
+    index = index_des(tuple((str(disponibles[c].dossier), disponibles[c].sigle) for c in choisis))
 
 vect = vect_glossaire = None
 if avec_vecteurs:
@@ -554,8 +565,10 @@ if avec_reranker:
 
 nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
-st.caption(T["index"].format(chap=", ".join(f"{T['chapitre']} {c}" for c in choisis),
+st.caption(T["index"].format(chap=", ".join(nom_chapitre(c) for c in choisis),
                              txt=nb_txt, fig=nb_fig))
+if livres:
+    st.caption(T["autres_livres"] + " · ".join(f"{s} = {l.titre}" for s, l in livres.items()))
 
 def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
     """Montant en dollars et en centimes, avec la virgule en français."""
@@ -811,10 +824,12 @@ with tab_c:
 # Le résumé est enregistré dans <dossier>/.resumes/ : le relire ensuite ne coûte rien.
 with tab_r:
     st.caption(T["resume_intro"])
-    chap = st.selectbox(T["resume_choix"], list(disponibles), format_func=lambda n: f"{T['chapitre']} {n}")
-    texte_chap = texte_complet_chapitre(disponibles[chap])
+    chap = st.selectbox(T["resume_choix"], list(disponibles), format_func=nom_chapitre)
+    ch = disponibles[chap]
+    texte_chap = texte_complet_chapitre(ch.dossier, ch.sigle)
+    titre_chap = ch.livre.titre if ch.livre else titre
     fichier_resume = (Path(dossier).expanduser() / ".resumes"
-                      / f"chapitre{chap}-{'en' if langue == 'English' else 'fr'}.json")
+                      / f"{ch.sigle + '-' if ch.sigle else ''}chapitre{ch.numero}-{'en' if langue == 'English' else 'fr'}.json")
     deja = json.loads(fichier_resume.read_text(encoding="utf-8")) if fichier_resume.exists() else None
 
     tokens_estimes, cout_estime = estimer_cout(texte_chap)
@@ -826,7 +841,7 @@ with tab_r:
         usage: dict = {}
         try:
             with st.spinner(T["resume_en_cours"]):
-                resume = st.write_stream(resumer_chapitre(cl, str(chap), texte_chap, langue, titre, usage))
+                resume = st.write_stream(resumer_chapitre(cl, str(ch.numero), texte_chap, langue, titre_chap, usage))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()
@@ -904,7 +919,8 @@ with tab_q:
             appels_gwas: list | None = [] if avec_gwas else None
             reponse = st.write_stream(repondre(cl, question, trouves, langue, nb_images, titre, suivi, usage,
                                                appels_gwas, dossier,
-                                               coloc if coloc is not None and not coloc.empty else None))
+                                               coloc if coloc is not None and not coloc.empty else None,
+                                               livres))
         except anthropic.AuthenticationError:
             st.error(T["err_cle"])
             st.stop()
@@ -965,12 +981,13 @@ with tab_q:
         # (ou, à défaut, pour les paragraphes retrouvés). Affichage seul : rien n'est envoyé à Claude.
         refs = references_de(dossier)
         if refs:
-            cles = [c for c in sections_citees(reponse) if c in refs]
+            cles = [c for c in sections_citees(reponse, sigles) if c in refs]
             titre_refs = T["references"]
             if not cles:
                 titre_refs = T["references_trouves"]
                 cles = list(dict.fromkeys(m.section.split(" ")[0] for m in trouves
-                                          if m.type == "texte" and m.section.split(" ")[0] in refs))
+                                          if m.type == "texte" and not m.livre
+                                          and m.section.split(" ")[0] in refs))
             if cles:
                 st.markdown(f"**{titre_refs}**")
                 for c in cles:
@@ -982,7 +999,7 @@ with tab_q:
 
         # Images des figures citées dans la réponse, affichées sans agrandissement (plus nettes)
         par_nom = {m.figure: m for m in index.morceaux if m.type == "figure"}
-        citees = [par_nom[f] for f in figures_citees(reponse) if f in par_nom]
+        citees = [par_nom[f] for f in figures_citees(reponse, sigles) if f in par_nom]
         if citees:
             st.subheader(T["figures"])
             for m in citees:
