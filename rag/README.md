@@ -183,7 +183,7 @@ ceux de Janeway (« 16-7 », « Fig. 16.7 »). Claude cite chaque passage avec s
 En haut de la barre de gauche, « Livre » permet de choisir Janeway, Alberts ou les deux : le titre
 de la page, la couverture (`couverture.png` dans le dossier du livre, ex. `alberts/couverture.png`), la
 source, les chapitres proposés et l'exemple de question suivent ce choix. Avec Alberts seul, rien de
-Janeway n'apparaît (ni son titre, ni sa couverture, ni l'onglet Glossaire).
+Janeway ni de l'immunologie n'apparaît : ni son titre, ni sa couverture, ni les onglets Glossaire, Cellules immunitaires, SMR et Guide, ni la case GWAS.
 Le glossaire et les références restent ceux de Janeway. Les résumés d'un autre livre sont enregistrés
 sous `.resumes/MBoC-chapitre12-fr.json`.
 
