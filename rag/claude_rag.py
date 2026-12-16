@@ -29,7 +29,7 @@ CONSIGNE_REQUETE = (
     "abbreviations spelled out and abbreviated) for a keyword search engine."
 )
 
-CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
+CONSIGNE_REPONSE = """Tu es un assistant pédagogique en biologie. Tu réponds en {langue}, \
 uniquement à partir des extraits {des_livres} fournis ci-dessous \
 (en anglais). Quand tu parles d'un livre, nomme-le par son titre court (sans l'édition ni les auteurs), \
 jamais « le manuel » ; donne la référence complète seulement si on te la demande.{plusieurs}

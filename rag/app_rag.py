@@ -36,13 +36,17 @@ TEXTES = {
         "manuel": "Manuel d'utilisation (PDF)",
         "sous_titre": "Réponses tirées du texte et des figures du livre",
         "source": "Source : {titre}",
-        "sources": "Sources : {titres}",
         "livre": "Titre de Janeway (livre principal)",
         "livre_aide": "Titre du livre dont les chapitres sont directement dans le dossier des données "
                       "(chapitre15, chapitre16…). Utilisé dans les réponses de Claude. "
                       "Les autres livres (ex. Alberts) prennent leur titre dans leur fichier livre.txt. "
                       "Pour garder ce titre, lancez avec RAG_TITRE=\"…\".",
-        "autres_livres_barre": "Autres livres (titre lu dans leur livre.txt) :",
+        "choix_livre": "Livre",
+        "tous_livres": "Les deux livres",
+        "titre_livre": "🧬 Questions-réponses : {court}",
+        "titre_tous": "🧬 Questions-réponses en biologie",
+        "sous_titre_tous": "Réponses tirées du texte et des figures des livres",
+        "exemple_autre": "Ex. : Comment les protéines entrent-elles dans les mitochondries ?",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
         "dossier": "Dossier des données",
@@ -232,13 +236,17 @@ TEXTES = {
         "manuel": "User guide (PDF)",
         "sous_titre": "Answers drawn from the book's text and figures",
         "source": "Source: {titre}",
-        "sources": "Sources: {titres}",
         "livre": "Janeway title (main book)",
         "livre_aide": "Title of the book whose chapters sit directly in the data folder "
                       "(chapitre15, chapitre16…). Used in Claude's answers. "
                       "Other books (e.g. Alberts) take their title from their livre.txt file. "
                       "To keep this title, start the app with RAG_TITRE=\"…\".",
-        "autres_livres_barre": "Other books (title read from their livre.txt):",
+        "choix_livre": "Book",
+        "tous_livres": "Both books",
+        "titre_livre": "🧬 {court} Q&A",
+        "titre_tous": "🧬 Biology Q&A",
+        "sous_titre_tous": "Answers drawn from the books' text and figures",
+        "exemple_autre": "E.g.: How are proteins imported into mitochondria?",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
         "dossier": "Data folder",
@@ -445,16 +453,64 @@ with st.sidebar:
     if manuel.exists():
         st.download_button(T["manuel"], manuel.read_bytes(), file_name=manuel.name, mime="application/pdf",
                            on_click="ignore", icon="📘", width="stretch")
-    titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"]).strip() or TITRE_DEFAUT
-    # Rempli plus bas, une fois les livres du dossier des données connus.
-    place_autres_livres = st.empty()
+    # Choix du livre en premier : titre, couverture, sources, chapitres et exemple suivent ce choix.
+    # (Le dossier des données est réglé plus bas ; on reprend sa valeur du dernier affichage.)
+    try:
+        tous_chapitres = chapitres(st.session_state.get("dossier", DOSSIER_DEFAUT))
+    except FileNotFoundError:
+        tous_chapitres = []
+    # Livres trouvés : "" = Janeway (chapitreNN à la racine), puis un sigle par autre livre.
+    livres = {c.sigle: c.livre for c in tous_chapitres if c.livre}
+    sigles = tuple(livres)
+    options_livres = ([""] if any(not c.livre for c in tous_chapitres) else []) + list(livres)
+    if len(options_livres) > 1:
+        options_livres.append("*")
 
-st.title(T["titre"])
-st.markdown(f"*{T['sous_titre']}*")
-# La ligne « Source » est écrite plus bas, une fois les autres livres connus.
-place_source = st.empty()
-couverture = next((c for c in (Path(DOSSIER_DEFAUT).expanduser() / f"couverture.{e}"
-                                for e in ("png", "jpg", "jpeg")) if c.exists()), None)
+    def nom_livre(s: str) -> str:
+        if s == "*":
+            return T["tous_livres"]
+        return livres[s].court if s else st.session_state.get("titre_janeway", TITRE_DEFAUT).split(",")[0]
+
+    choix_livre = (st.radio(T["choix_livre"], options_livres, format_func=nom_livre, key="choix_livre")
+                   if len(options_livres) > 1 else (options_livres[0] if options_livres else ""))
+    avec_janeway = choix_livre in ("", "*")
+    if avec_janeway:
+        titre = st.text_input(T["livre"], TITRE_DEFAUT, help=T["livre_aide"], key="titre_janeway").strip() \
+            or TITRE_DEFAUT
+    else:
+        titre = st.session_state.get("titre_janeway", TITRE_DEFAUT).strip() or TITRE_DEFAUT
+    sigles_choisis = list(livres) if choix_livre == "*" else ([choix_livre] if choix_livre else [])
+
+
+def couverture_de(d: Path) -> Path | None:
+    """Image couverture.png (ou .jpg) placée dans le dossier du livre (hors du dépôt)."""
+    return next((c for c in (Path(d).expanduser() / f"couverture.{e}" for e in ("png", "jpg", "jpeg"))
+                 if c.exists()), None)
+
+
+# En-tête selon le livre choisi : titre, sous-titre, couverture(s) et source(s).
+if choix_livre == "*":
+    st.title(T["titre_tous"])
+    st.markdown(f"*{T['sous_titre_tous']}*")
+elif choix_livre:
+    st.title(T["titre_livre"].format(court=livres[choix_livre].court))
+    st.markdown(f"*{T['sous_titre']}*")
+else:
+    st.title(T["titre"])
+    st.markdown(f"*{T['sous_titre']}*")
+sources = ([(titre, couverture_de(st.session_state.get("dossier", DOSSIER_DEFAUT)))] if avec_janeway else []) \
+    + [(livres[s].titre, couverture_de(livres[s].dossier)) for s in sigles_choisis]
+for titre_source, couverture in sources:
+    texte_source = T["source"].format(titre=titre_source)
+    if couverture:
+        type_img = "png" if couverture.suffix == ".png" else "jpeg"
+        donnees_couv = base64.b64encode(couverture.read_bytes()).decode()
+        st.markdown(f'<div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem">'
+                    f'<img src="data:image/{type_img};base64,{donnees_couv}" style="height:76px">'
+                    f'<span style="color:#808495;font-size:0.9rem">{html.escape(texte_source)}</span>'
+                    f'</div>', unsafe_allow_html=True)
+    else:
+        st.caption(texte_source)
 
 
 @st.cache_resource(show_spinner=False)
@@ -496,6 +552,9 @@ def glossaire_du(dossier: str) -> Index | None:
     return Index(entrees) if entrees else None
 
 
+exemple = T["exemple"] if avec_janeway else T["exemple_autre"]
+
+
 def nom_chapitre(c: str) -> str:
     """« 16 » → « Chapter 16 » (livre principal) ; « MBoC 12 » reste tel quel (autre livre)."""
     return f"{T['chapitre']} {c}" if c.isdigit() else c
@@ -503,20 +562,19 @@ def nom_chapitre(c: str) -> str:
 
 with st.sidebar:
     st.header(T["reglages"])
-    dossier = st.text_input(T["dossier"], DOSSIER_DEFAUT, help=T["dossier_aide"])
-    try:
-        disponibles = {c.cle: c for c in chapitres(dossier)}
-    except FileNotFoundError:
+    dossier = st.text_input(T["dossier"], DOSSIER_DEFAUT, help=T["dossier_aide"], key="dossier")
+    if not tous_chapitres:
         st.error(T["dossier_erreur"])
         st.stop()
-    # Les autres livres (sigle → Livre), ex. « MBoC » → Molecular Biology of the Cell.
-    livres = {c.sigle: c.livre for c in disponibles.values() if c.livre}
-    sigles = tuple(livres)
+    # Seulement les chapitres du livre choisi (ou des deux livres).
+    disponibles = {c.cle: c for c in tous_chapitres
+                   if (avec_janeway and not c.livre) or (c.livre and c.sigle in sigles_choisis)}
     choisis = st.multiselect(T["chapitres"], list(disponibles), default=list(disponibles),
-                             format_func=nom_chapitre)
+                             format_func=nom_chapitre, key=f"chapitres_{choix_livre}")
+    # Le glossaire est celui de Janeway : proposé seulement si Janeway est choisi.
     d_glossaire = dossier_glossaire(dossier)
     index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
-    avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
+    avec_glossaire = avec_janeway and bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
     avec_gwas = st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
     if vecteurs_disponibles():
         avec_vecteurs = st.checkbox(T["vecteurs"], value=True, help=T["vecteurs_aide"])
@@ -567,22 +625,6 @@ nb_txt = sum(m.type == "texte" for m in index.morceaux)
 nb_fig = sum(m.type == "figure" for m in index.morceaux)
 st.caption(T["index"].format(chap=", ".join(nom_chapitre(c) for c in choisis),
                              txt=nb_txt, fig=nb_fig))
-if livres:
-    place_autres_livres.caption(T["autres_livres_barre"] + "\n\n" + "\n\n".join(
-        f"**{s}** : {l.titre}" for s, l in livres.items()))
-texte_source = (T["sources"].format(titres=" · ".join([titre] + [l.titre for l in livres.values()]))
-                if livres else T["source"].format(titre=titre))
-with place_source.container():
-    if couverture:
-        # Image de couverture (fichier couverture.png dans le dossier des données, hors du dépôt).
-        type_img = "png" if couverture.suffix == ".png" else "jpeg"
-        donnees_couv = base64.b64encode(couverture.read_bytes()).decode()
-        st.markdown(f'<div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem">'
-                    f'<img src="data:image/{type_img};base64,{donnees_couv}" style="height:76px">'
-                    f'<span style="color:#808495;font-size:0.9rem">{html.escape(texte_source)}</span>'
-                    f'</div>', unsafe_allow_html=True)
-    else:
-        st.caption(texte_source)
 
 def montant(dollars: float, decimales: int = 2) -> tuple[str, str]:
     """Montant en dollars et en centimes, avec la virgule en français."""
@@ -601,9 +643,13 @@ def texte_cout(usage: dict) -> str:
                                      sortie=nombre(usage.get("sortie", 0)), cout=d, cents=c)
 
 
-tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = st.tabs([
-    T["onglet_question"], T["onglet_comparer"], T["onglet_resume"], T["onglet_glossaire"],
-    T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]])
+# L'onglet Glossaire (celui de Janeway) n'apparaît que si Janeway est choisi.
+noms_onglets = [T["onglet_question"], T["onglet_comparer"], T["onglet_resume"]] \
+    + ([T["onglet_glossaire"]] if avec_janeway else []) + [T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
+onglets = list(st.tabs(noms_onglets))
+if not avec_janeway:
+    onglets.insert(3, None)
+tab_q, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets
 
 with tab_man:
     # Le manuel affiché dans la page (même texte que le PDF, rag/docs/generer_manuels.py le refait).
@@ -793,7 +839,7 @@ with tab_c:
     if vect is None:
         st.info(T["comp_sans_vecteurs"])
     else:
-        q_comp = st.text_input(T["comp_question"], placeholder=T["exemple"], key="q_comp")
+        q_comp = st.text_input(T["comp_question"], placeholder=exemple, key="q_comp")
         traduire = st.checkbox(T["comp_traduire"], value=True, help=T["comp_traduire_aide"])
         if st.button(T["comp_bouton"], type="primary") and q_comp.strip():
             requete_c = q_comp
@@ -881,23 +927,24 @@ with tab_r:
         st.markdown(deja["resume"])
 
 # Onglet Glossaire : consultation directe, sans appel à Claude (donc sans coût).
-with tab_g:
-    if not index_glossaire:
-        st.info(T["pas_glossaire"].format(d=Path(dossier).expanduser() / "glossaire"))
-    else:
-        entrees = sorted(index_glossaire.morceaux, key=lambda m: m.section.lstrip("-").lower())
-        filtre = st.text_input(T["chercher_terme"], key="filtre_glossaire").strip().lower()
-        if filtre:
-            # D'abord les termes qui contiennent le mot cherché, puis les définitions.
-            entrees = ([m for m in entrees if filtre in m.section.lower()]
-                       + [m for m in entrees if filtre not in m.section.lower() and filtre in m.texte.lower()])
-        st.caption(T["nb_termes"].format(n=min(len(entrees), 100), total=len(index_glossaire.morceaux)))
-        for m in entrees[:100]:
-            definition = m.texte[len(m.section):].strip()
-            st.markdown(f"**{m.section}** {definition}")
+if tab_g is not None:
+    with tab_g:
+        if not index_glossaire:
+            st.info(T["pas_glossaire"].format(d=Path(dossier).expanduser() / "glossaire"))
+        else:
+            entrees = sorted(index_glossaire.morceaux, key=lambda m: m.section.lstrip("-").lower())
+            filtre = st.text_input(T["chercher_terme"], key="filtre_glossaire").strip().lower()
+            if filtre:
+                # D'abord les termes qui contiennent le mot cherché, puis les définitions.
+                entrees = ([m for m in entrees if filtre in m.section.lower()]
+                           + [m for m in entrees if filtre not in m.section.lower() and filtre in m.texte.lower()])
+            st.caption(T["nb_termes"].format(n=min(len(entrees), 100), total=len(index_glossaire.morceaux)))
+            for m in entrees[:100]:
+                definition = m.texte[len(m.section):].strip()
+                st.markdown(f"**{m.section}** {definition}")
 
 with tab_q:
-    question = st.text_input(T["question"], placeholder=T["exemple"], key="question")
+    question = st.text_input(T["question"], placeholder=exemple, key="question")
 
 
     def poser_suivi(q: str) -> None:
