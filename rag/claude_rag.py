@@ -22,7 +22,7 @@ TITRE_DEFAUT = os.environ.get("RAG_TITRE", "Janeway's Immunobiology, Tenth Editi
 BETAS = ["server-side-fallback-2026-07-01"]
 
 CONSIGNE_REQUETE = (
-    "You prepare searches in an immunology textbook written in English. The question is often "
+    "You prepare searches in biology textbooks (immunology, cell biology) written in English. The question is often "
     "written in French. Reply with exactly TWO lines and nothing else:\n"
     "line 1: the question translated into natural English (for a semantic search engine);\n"
     "line 2: 5 to 20 English keywords (technical terms, synonyms, molecule names, "
@@ -30,9 +30,9 @@ CONSIGNE_REQUETE = (
 )
 
 CONSIGNE_REPONSE = """Tu es un assistant pédagogique en immunologie. Tu réponds en {langue}, \
-uniquement à partir des extraits du livre « {titre} » fournis ci-dessous \
-(le livre est en anglais). Quand tu parles du livre, nomme-le par son titre court (sans l'édition ni les auteurs), \
-jamais « le manuel » ; donne la référence complète « {titre} » seulement si on te la demande.
+uniquement à partir des extraits {des_livres} fournis ci-dessous \
+(en anglais). Quand tu parles d'un livre, nomme-le par son titre court (sans l'édition ni les auteurs), \
+jamais « le manuel » ; donne la référence complète seulement si on te la demande.{plusieurs}
 
 Les images de certaines figures sont jointes : lis-les (schémas, tableaux, graphiques) \
 et sers-t'en pour répondre, en plus de leur légende.
@@ -41,7 +41,7 @@ Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
 [section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Glossary: opsonization] \
 pour une entrée du glossaire, en reprenant exactement \
-le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).
+le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).{sigles}
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
 {termes}- Réponse claire et structurée, sans introduction inutile.
 
@@ -93,19 +93,24 @@ def requete_anglaise(cl: anthropic.Anthropic, question: str, usage: dict | None 
     return _texte(r) or question
 
 
-def contexte(trouves: list[Morceau], langue: str = "Français") -> str:
+def contexte(trouves: list[Morceau], langue: str = "Français", titres: dict[str, str] | None = None) -> str:
+    """titres : sigle → titre court de chaque livre (""= livre principal). Si les extraits viennent
+    de plusieurs livres, chaque extrait porte un attribut livre."""
+    plusieurs = titres is not None and len({m.livre for m in trouves if m.type != "glossaire"}) > 1
     blocs = []
     for m in trouves:
+        livre = f" livre=\"{titres.get(m.livre, m.livre)}\"" if plusieurs and m.type != "glossaire" else ""
         if m.type == "figure":
-            blocs.append(f"<extrait source=\"{m.figure}\">\n{m.texte}\n</extrait>")
+            blocs.append(f"<extrait source=\"{m.figure}\"{livre}>\n{m.texte}\n</extrait>")
         elif m.type == "glossaire":
             blocs.append(f"<extrait source=\"{m.id}\">\n{m.texte}\n</extrait>")
         else:
-            num = m.section.split(" ")[0]
+            p = f"{m.livre} " if m.livre else ""
+            num = m.id.rsplit("#", 1)[0][len(p):]
             # Étiquette de citation dans la langue de la réponse : [chapitre 16] / [Chapter 16].
             mot_chapitre = "Chapter" if langue == "English" else "chapitre"
-            src = f"section {num}" if "-" in num else f"{mot_chapitre} {m.chapitre}"
-            blocs.append(f"<extrait source=\"{src}\" titre=\"{m.section}\">\n{m.texte}\n</extrait>")
+            src = f"{p}section {num}" if "-" in num else f"{p}{mot_chapitre} {m.chapitre}"
+            blocs.append(f"<extrait source=\"{src}\"{livre} titre=\"{m.section}\">\n{m.texte}\n</extrait>")
     return "\n\n".join(blocs)
 
 
@@ -165,14 +170,28 @@ def rechercher(index: Index, requete: str, k: int = 8,
 LANGUES = {"Français": "français", "English": "anglais"}
 
 
-def consigne_reponse(langue: str = "Français", titre: str = TITRE_DEFAUT) -> str:
+def consigne_reponse(langue: str = "Français", titre: str = TITRE_DEFAUT,
+                     autres_livres: dict[str, str] | None = None) -> str:
+    """autres_livres : sigle → titre complet des autres livres présents dans les extraits."""
+    autres = autres_livres or {}
+    titres = [titre] + list(autres.values())
+    if len(titres) == 1:
+        des_livres = f"du livre « {titre} »"
+    else:
+        des_livres = "des livres " + ", ".join(f"« {t} »" for t in titres[:-1]) + f" et « {titres[-1]} »"
+    plusieurs = ("\nChaque extrait indique son livre (attribut livre) : quand tu croises plusieurs livres, "
+                 "dis de quel livre vient chaque information.") if autres else ""
+    sigles = "".join(
+        f"\n- Les extraits de « {t} » ont une source qui commence par « {s} » : garde ce préfixe dans "
+        f"la citation, ex. [{s} section 12-3] ou [{s} Fig. 12.3]." for s, t in autres.items())
+    commun = dict(titre=titre, des_livres=des_livres, plusieurs=plusieurs, sigles=sigles)
     if langue == "English":
         return CONSIGNE_REPONSE.format(
-            titre=titre,
+            **commun,
             langue="anglais (write the whole answer in English, whatever the language of the question)",
             termes="")
     return CONSIGNE_REPONSE.format(
-        titre=titre,
+        **commun,
         langue="français",
         termes="- Garde les termes techniques anglais entre parenthèses quand c'est utile "
                "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
@@ -191,7 +210,8 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
              langue: str = "Français", nb_images: int = 4,
              titre: str = TITRE_DEFAUT, suivi: list[str] | None = None,
              usage: dict | None = None, appels_gwas: list | None = None,
-             dossier_cache: str = "~/immuno-data", coloc=None) -> Iterator[str]:
+             dossier_cache: str = "~/immuno-data", coloc=None,
+             livres: dict | None = None) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage progressif), en français ou en anglais.
 
     Les questions « pour aller plus loin », écrites par Claude après le marqueur @@SUIVI@@
@@ -201,7 +221,13 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
     chaque appel y est noté. Si `coloc` (tableau TenK10K, voir tenk10k.py) est donné en plus,
     Claude peut aussi consulter les colocalisations eQTL × traits. Le début du message (images + extraits) est alors mis en cache,
     pour que les allers-retours avec les outils coûtent peu.
+
+    `livres` : sigle → Livre (recherche.Livre) des autres livres que le livre principal.
     """
+    livres = livres or {}
+    presents = {m.livre for m in trouves if m.livre and m.livre in livres}
+    autres = {s: livres[s].titre for s in sorted(presents)}
+    titres_courts = {"": titre.split(",")[0], **{s: livres[s].court for s in presents}}
     avec_gwas = appels_gwas is not None
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
@@ -211,13 +237,13 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
             "type": "base64", "media_type": "image/png",
             "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
     bloc = {"type": "text", "text":
-            f"<extraits>\n{contexte(trouves, langue)}\n</extraits>\n\nQuestion : {question}"}
+            f"<extraits>\n{contexte(trouves, langue, titres_courts)}\n</extraits>\n\nQuestion : {question}"}
     if avec_gwas:
         bloc["cache_control"] = {"type": "ephemeral"}
     contenu.append(bloc)
     messages: list[dict] = [{"role": "user", "content": contenu}]
     outils = list(gwas.OUTILS) if avec_gwas else []
-    systeme = consigne_reponse(langue, titre) + (gwas.CONSIGNE if avec_gwas else "")
+    systeme = consigne_reponse(langue, titre, autres) + (gwas.CONSIGNE if avec_gwas else "")
     if avec_gwas and coloc is not None:
         import tenk10k
         outils.append(tenk10k.OUTIL)
@@ -311,16 +337,18 @@ def _sans_suivi(textes: Iterator[str], suivi: list[str]) -> Iterator[str]:
     del suivi[3:]
 
 
-def figures_citees(reponse: str) -> list[str]:
+def figures_citees(reponse: str, sigles: list[str] | tuple = ()) -> list[str]:
+    """Les figures citées dans la réponse : « Fig. 16.7 » (livre principal) ou « MBoC Fig. 12.3 »."""
+    prefixe = r"(?:\b(" + "|".join(map(re.escape, sigles)) + r")\s+)?" if sigles else r"()"
     vues = []
-    for chap, num in re.findall(r"Figs?\.\s*(\d+)\.(\d+)", reponse):
-        nom = f"Fig. {chap}.{num}"
+    for sigle, chap, num in re.findall(prefixe + r"Figs?\.\s*(\d+)\.(\d+)", reponse):
+        nom = f"{sigle + ' ' if sigle else ''}Fig. {chap}.{num}"
         if nom not in vues:
             vues.append(nom)
     return vues
 
 
-CONSIGNE_RESUME = """Tu es un assistant pédagogique en immunologie. On te donne le texte complet \
+CONSIGNE_RESUME = """Tu es un assistant pédagogique en biologie. On te donne le texte complet \
 d'un chapitre de {titre} (en anglais), avec les légendes de ses figures.
 Écris un résumé complet et structuré du chapitre, en {langue} :
 - commence par 2 ou 3 phrases qui donnent l'idée générale du chapitre ;
@@ -329,7 +357,7 @@ d'un chapitre de {titre} (en anglais), avec les légendes de ses figures.
 - cite les sections entre crochets, ex. [section 16-7], et les figures utiles, ex. [Fig. 16.7] ;
 - termine par 5 à 8 « points clés » à retenir.
 {termes}Ne dis jamais « le manuel » : quand tu parles du livre, cite son titre court \
-(Janeway's Immunobiology)."""
+({court})."""
 
 # Nombre moyen de tokens par mot pour un texte scientifique anglais (estimation avant envoi).
 TOKENS_PAR_MOT = 1.4
@@ -363,7 +391,7 @@ def resumer_chapitre(cl: anthropic.Anthropic, chapitre: str, texte: str,
         betas=BETAS,
         fallbacks="default",
         output_config={"effort": "medium"},
-        system=CONSIGNE_RESUME.format(titre=titre, langue=lang, termes=termes),
+        system=CONSIGNE_RESUME.format(titre=titre, court=titre.split(",")[0], langue=lang, termes=termes),
         messages=[{"role": "user", "content":
                    f"<chapitre numero=\"{chapitre}\">\n{texte}\n</chapitre>\n\n"
                    f"Résume ce chapitre {chapitre}."}],
