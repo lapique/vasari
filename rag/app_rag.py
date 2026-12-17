@@ -1083,12 +1083,13 @@ with tab_q:
         if citees:
             st.subheader(T["figures"])
             for m in citees:
-                if m.image:
-                    largeur_reelle = Image.open(m.image).width
-                    afficher_image(m.image, max(150, largeur_reelle * taille // 100))
+                if m.images:
+                    for image in m.images:          # plusieurs captures pour un Panel
+                        afficher_image(image, max(150, Image.open(image).width * taille // 100))
                     st.caption(m.texte)
                     with st.expander(T["taille_reelle"].format(fig=m.figure)):
-                        st.image(str(m.image), width=largeur_reelle, output_format="PNG")
+                        for image in m.images:
+                            st.image(str(image), width=Image.open(image).width, output_format="PNG")
                 else:
                     st.markdown(f"**{m.figure}** {T['introuvable']} : {m.texte}")
 
@@ -1136,6 +1137,6 @@ with tab_l:
                     if f is None or fig in montrees:
                         continue
                     montrees.add(fig)
-                    if f.image:
-                        afficher_image(f.image, max(150, Image.open(f.image).width * taille // 100))
+                    for image in f.images:
+                        afficher_image(image, max(150, Image.open(image).width * taille // 100))
                     st.caption(f.texte)

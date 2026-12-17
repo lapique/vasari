@@ -165,6 +165,16 @@ Un tableau peut être ajouté comme une figure : son image `table1-1.png` dans l
 ligne dans `rag-legendes-chN.txt` qui commence par « Table 1.1 » (ou « Table 1–1 »), suivie de son titre.
 Le texte qui cite « Table 1–1 » le fait remonter avec le paragraphe, Claude voit l'image et le cite [Table 1.1],
 et l'onglet Lire l'affiche sous le paragraphe qui le cite.
+Le nom `Tab-1-1.png` marche aussi (majuscules ou minuscules indifférentes), et la ligne de légende est
+facultative : sans elle, le tableau est ajouté sous son seul nom.
+
+### Panels (encadrés illustrés d'Alberts)
+
+Un Panel est trop long pour une seule capture : on en fait plusieurs, nommées
+`Panel2-1-A.png`, `Panel2-1-B.png`, `Panel2-1-C.png`… (lettre en majuscule ou minuscule).
+Elles forment un seul élément « Panel 2.1 » : le texte qui cite « Panel 2–1 » le fait remonter,
+Claude reçoit toutes ses captures (elles comptent dans le nombre d'images montrées à Claude) et le cite [Panel 2.1].
+Une ligne « Panel 2.1 titre » dans `rag-legendes-chN.txt` est facultative ; elle donne son titre et aide la recherche.
 
 ### Un autre livre (ex. Molecular Biology of the Cell, d'Alberts)
 

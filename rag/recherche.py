@@ -4,6 +4,9 @@ Fichiers attendus dans le dossier d'un chapitre (ex. chapitre16/) :
   rag-ch16.txt            le texte, un paragraphe par ligne
   rag-legendes-ch16.txt   une légende par ligne, commençant par « Fig. 16.X »
   fig16-1.png …           les images des figures
+  table1-1.png / Tab-1-1.png       un tableau en image (légende « Table 1.1 … »)
+  Panel2-1-A.png, Panel2-1-B.png…  les captures d'un Panel (encadré illustré d'Alberts), dans l'ordre
+                                   des lettres ; légende facultative « Panel 2.1 titre »
 
 Plusieurs livres : les chapitres du livre principal (Janeway) sont directement dans la racine
 (~/immuno-data/chapitre16/…) ; chaque autre livre a son propre sous-dossier avec un fichier livre.txt
@@ -24,14 +27,38 @@ MOTS_PAR_MORCEAU = 300
 
 RE_SECTION = re.compile(r"^(\d+)-(\d+)$")          # ligne « 16-7 »
 # Légende d'une figure (« Fig. 16.7 … ») ou d'un tableau en image (« Table 1.1 … » ou « Table 1–1 … »).
-RE_LEGENDE = re.compile(r"^(Fig\.|Table)\s*(\d+)[.–-](\d+)\.?\s*(.*)$")
+RE_LEGENDE = re.compile(r"^(Fig\.|Table|Panel)\s*(\d+)[.–-](\d+)[.:]?\s*(.*)$")
 # Figures et tableaux cités dans le texte : « Fig. 16.7 », « Table 1–1 », « Tables 1.2 ».
-RE_FIG_CITEE = re.compile(r"(Figs?\.|Tables?)\s*(\d+)[.–](\d+)")
+RE_FIG_CITEE = re.compile(r"(Figs?\.|Tables?|Panels?)\s*(\d+)[.–](\d+)")
 
 
 def nom_figure(genre: str, chap: str, num: str) -> str:
-    """« Fig. 16.7 » ou « Table 1.1 » (genre = « Fig. », « Figs. », « Table » ou « Tables »)."""
-    return f"{'Table' if genre.startswith('Table') else 'Fig.'} {chap}.{num}"
+    """« Fig. 16.7 », « Table 1.1 » ou « Panel 2.1 » (genre = « Fig. », « Figs. », « Table(s) », « Panel(s) »)."""
+    if genre.startswith("Table"):
+        return f"Table {chap}.{num}"
+    if genre.startswith("Panel"):
+        return f"Panel {chap}.{num}"
+    return f"Fig. {chap}.{num}"
+
+
+def images_de(dossier: Path, genre: str, chap: str, num: str) -> list[Path]:
+    """Les images d'une figure, d'un tableau ou d'un Panel (majuscules/minuscules indifférentes).
+
+    Figure : fig2-7.png. Tableau : table2-1.png, Tab-2-1.png ou tab2-1.png.
+    Panel : Panel2-1-A.png, Panel2-1-B.png… (triées par lettre) ou panel2-1.png.
+    """
+    if genre.startswith("Table"):
+        motif = rf"tab(?:le)?-?{chap}-{num}"
+    elif genre.startswith("Panel"):
+        motif = rf"panel-?{chap}-{num}(?:-?([a-z]))?"
+    else:
+        motif = rf"fig-?{chap}-{num}"
+    trouves = []
+    for f in dossier.iterdir():
+        m = re.fullmatch(motif + r"\.png", f.name, re.IGNORECASE)
+        if m:
+            trouves.append(((m.group(1) or "") .lower() if m.groups() else "", f))
+    return [f for _, f in sorted(trouves)]
 
 
 @dataclass
@@ -42,7 +69,8 @@ class Morceau:
     section: str            # ex. « 16-7 Conjugate vaccines rely on … »
     texte: str
     figure: str | None = None        # ex. « Fig. 16.7 » pour une légende
-    image: Path | None = None        # chemin de l'image pour une légende
+    image: Path | None = None        # chemin de l'image pour une légende (la première)
+    images: list[Path] = field(default_factory=list)   # toutes les images (plusieurs pour un Panel)
     figures_citees: list[str] = field(default_factory=list)
     livre: str = ""                  # sigle du livre (« MBoC »), "" pour le livre principal
 
@@ -160,22 +188,33 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
         tampon.append(ligne)
     vider()
 
-    # --- Légendes : un morceau par figure, relié à son image.
+    # --- Légendes : un morceau par figure (ou tableau, ou Panel), relié à son ou ses images.
+    vus: set[tuple[str, str, str]] = set()
+
+    def ajouter(genre: str, chap: str, num: str, texte: str) -> None:
+        nom = p + nom_figure(genre, chap, num)
+        images = images_de(dossier, genre, chap, num)
+        morceaux.append(Morceau(
+            id=nom, type="figure", chapitre=chapitre, section=nom,
+            texte=f"{nom} {texte}".strip(), figure=nom,
+            image=images[0] if images else None, images=images, livre=sigle,
+        ))
+        vus.add((nom_figure(genre, chap, num).split()[0], chap, num))
+
     fichier_leg = dossier / f"rag-legendes-ch{chapitre}.txt"
     if fichier_leg.exists():
         for brute in fichier_leg.read_text(encoding="utf-8").splitlines():
             m = RE_LEGENDE.match(brute.strip())
-            if not m:
-                continue
-            genre, chap, num, texte = m.groups()
-            nom = p + nom_figure(genre, chap, num)
-            # Image : fig16-7.png pour une figure, table1-1.png pour un tableau.
-            image = dossier / f"{'table' if genre == 'Table' else 'fig'}{chap}-{num}.png"
-            morceaux.append(Morceau(
-                id=nom, type="figure", chapitre=chapitre, section=nom,
-                texte=f"{nom} {texte}", figure=nom,
-                image=image if image.exists() else None, livre=sigle,
-            ))
+            if m:
+                ajouter(*m.groups())
+
+    # Panels et tableaux en image sans ligne de légende : on les ajoute quand même, sous leur nom seul.
+    for f in sorted(dossier.glob("*.png")):
+        m = re.fullmatch(r"(panel|tab(?:le)?)-?(\d+)-(\d+)(?:-?[a-z])?\.png", f.name, re.IGNORECASE)
+        if m:
+            genre = "Panel" if m.group(1).lower() == "panel" else "Table"
+            if (nom_figure(genre, m.group(2), m.group(3)).split()[0], m.group(2), m.group(3)) not in vus:
+                ajouter(genre, m.group(2), m.group(3), "")
     return morceaux
 
 
