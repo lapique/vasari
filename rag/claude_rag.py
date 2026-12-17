@@ -39,7 +39,7 @@ et sers-t'en pour répondre, en plus de leur légende.
 
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Table 1.1] pour un tableau, \
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Table 1.1] pour un tableau, [Panel 2.1] pour un Panel, \
 [Glossary: opsonization] \
 pour une entrée du glossaire, en reprenant exactement \
 le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).{sigles}
@@ -199,8 +199,19 @@ def consigne_reponse(langue: str = "Français", titre: str = TITRE_DEFAUT,
 
 
 def figures_a_joindre(trouves: list[Morceau], nb_images: int) -> list[Morceau]:
-    """Les figures dont on envoie l'image à Claude : au plus nb_images, dans l'ordre de pertinence."""
-    return [m for m in trouves if m.type == "figure" and m.image][:nb_images]
+    """Les figures dont on envoie les images à Claude, dans l'ordre de pertinence : au plus nb_images
+    images en tout (un Panel en a plusieurs ; il passe quand même s'il est le premier retenu)."""
+    choisies, total = [], 0
+    for m in trouves:
+        if m.type != "figure" or not m.images:
+            continue
+        if choisies and total + len(m.images) > nb_images:
+            continue
+        if total >= nb_images:
+            break
+        choisies.append(m)
+        total += len(m.images)
+    return choisies
 
 
 # Nombre maximal d'allers-retours avec les outils GWAS avant d'obliger Claude à répondre.
@@ -233,10 +244,12 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
     for m in figures_a_joindre(trouves, nb_images):
-        contenu.append({"type": "text", "text": f"Image : {m.figure}"})
-        contenu.append({"type": "image", "source": {
-            "type": "base64", "media_type": "image/png",
-            "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
+        for i, image in enumerate(m.images, 1):
+            partie = f" ({i}/{len(m.images)})" if len(m.images) > 1 else ""
+            contenu.append({"type": "text", "text": f"Image : {m.figure}{partie}"})
+            contenu.append({"type": "image", "source": {
+                "type": "base64", "media_type": "image/png",
+                "data": base64.standard_b64encode(image.read_bytes()).decode()}})
     bloc = {"type": "text", "text":
             f"<extraits>\n{contexte(trouves, langue, titres_courts)}\n</extraits>\n\nQuestion : {question}"}
     if avec_gwas:
@@ -342,7 +355,7 @@ def figures_citees(reponse: str, sigles: list[str] | tuple = ()) -> list[str]:
     """Les figures citées dans la réponse : « Fig. 16.7 » (livre principal) ou « MBoC Fig. 12.3 »."""
     prefixe = r"(?:\b(" + "|".join(map(re.escape, sigles)) + r")\s+)?" if sigles else r"()"
     vues = []
-    for sigle, genre, chap, num in re.findall(prefixe + r"(Figs?\.|Tables?)\s*(\d+)[.–](\d+)", reponse):
+    for sigle, genre, chap, num in re.findall(prefixe + r"(Figs?\.|Tables?|Panels?)\s*(\d+)[.–](\d+)", reponse):
         nom = f"{sigle + ' ' if sigle else ''}{nom_figure(genre, chap, num)}"
         if nom not in vues:
             vues.append(nom)
