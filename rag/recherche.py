@@ -23,8 +23,15 @@ from pathlib import Path
 MOTS_PAR_MORCEAU = 300
 
 RE_SECTION = re.compile(r"^(\d+)-(\d+)$")          # ligne « 16-7 »
-RE_LEGENDE = re.compile(r"^Fig\.\s*(\d+)\.(\d+)\s*(.*)$")
-RE_FIG_CITEE = re.compile(r"Figs?\.\s*(\d+)\.(\d+)")
+# Légende d'une figure (« Fig. 16.7 … ») ou d'un tableau en image (« Table 1.1 … » ou « Table 1–1 … »).
+RE_LEGENDE = re.compile(r"^(Fig\.|Table)\s*(\d+)[.–-](\d+)\.?\s*(.*)$")
+# Figures et tableaux cités dans le texte : « Fig. 16.7 », « Table 1–1 », « Tables 1.2 ».
+RE_FIG_CITEE = re.compile(r"(Figs?\.|Tables?)\s*(\d+)[.–](\d+)")
+
+
+def nom_figure(genre: str, chap: str, num: str) -> str:
+    """« Fig. 16.7 » ou « Table 1.1 » (genre = « Fig. », « Figs. », « Table » ou « Tables »)."""
+    return f"{'Table' if genre.startswith('Table') else 'Fig.'} {chap}.{num}"
 
 
 @dataclass
@@ -88,8 +95,8 @@ def _est_titre(ligne: str) -> bool:
 
 def _figures_citees(texte: str) -> list[str]:
     vues = []
-    for chap, num in RE_FIG_CITEE.findall(texte):
-        nom = f"Fig. {chap}.{num}"
+    for genre, chap, num in RE_FIG_CITEE.findall(texte):
+        nom = nom_figure(genre, chap, num)
         if nom not in vues:
             vues.append(nom)
     return vues
@@ -160,9 +167,10 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
             m = RE_LEGENDE.match(brute.strip())
             if not m:
                 continue
-            chap, num, texte = m.groups()
-            nom = f"{p}Fig. {chap}.{num}"
-            image = dossier / f"fig{chap}-{num}.png"
+            genre, chap, num, texte = m.groups()
+            nom = p + nom_figure(genre, chap, num)
+            # Image : fig16-7.png pour une figure, table1-1.png pour un tableau.
+            image = dossier / f"{'table' if genre == 'Table' else 'fig'}{chap}-{num}.png"
             morceaux.append(Morceau(
                 id=nom, type="figure", chapitre=chapitre, section=nom,
                 texte=f"{nom} {texte}", figure=nom,
