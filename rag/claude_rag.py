@@ -10,7 +10,7 @@ from typing import Iterator
 import anthropic
 
 import gwas
-from recherche import Index, Morceau
+from recherche import Index, Morceau, nom_figure
 from vecteurs import fusion_rrf
 
 MODELE = "claude-opus-5-5"
@@ -39,7 +39,8 @@ et sers-t'en pour répondre, en plus de leur légende.
 
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Glossary: opsonization] \
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Table 1.1] pour un tableau, \
+[Glossary: opsonization] \
 pour une entrée du glossaire, en reprenant exactement \
 le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).{sigles}
 - Si les extraits ne suffisent pas pour répondre, dis-le clairement plutôt que d'inventer.
@@ -232,7 +233,7 @@ def repondre(cl: anthropic.Anthropic, question: str, trouves: list[Morceau],
     contenu: list[dict] = []
     # Images des figures retrouvées (les plus pertinentes d'abord), dans la limite fixée.
     for m in figures_a_joindre(trouves, nb_images):
-        contenu.append({"type": "text", "text": f"Image de la {m.figure} :"})
+        contenu.append({"type": "text", "text": f"Image : {m.figure}"})
         contenu.append({"type": "image", "source": {
             "type": "base64", "media_type": "image/png",
             "data": base64.standard_b64encode(m.image.read_bytes()).decode()}})
@@ -341,8 +342,8 @@ def figures_citees(reponse: str, sigles: list[str] | tuple = ()) -> list[str]:
     """Les figures citées dans la réponse : « Fig. 16.7 » (livre principal) ou « MBoC Fig. 12.3 »."""
     prefixe = r"(?:\b(" + "|".join(map(re.escape, sigles)) + r")\s+)?" if sigles else r"()"
     vues = []
-    for sigle, chap, num in re.findall(prefixe + r"Figs?\.\s*(\d+)\.(\d+)", reponse):
-        nom = f"{sigle + ' ' if sigle else ''}Fig. {chap}.{num}"
+    for sigle, genre, chap, num in re.findall(prefixe + r"(Figs?\.|Tables?)\s*(\d+)[.–](\d+)", reponse):
+        nom = f"{sigle + ' ' if sigle else ''}{nom_figure(genre, chap, num)}"
         if nom not in vues:
             vues.append(nom)
     return vues

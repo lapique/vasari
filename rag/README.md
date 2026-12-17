@@ -159,6 +159,13 @@ Pour ajouter un chapitre, il suffit de créer son dossier puis de recharger la p
 Dans la barre de gauche, « Chapitres où chercher » permet de limiter la recherche à certains chapitres.
 Un autre emplacement que `~/immuno-data` marche aussi : il suffit de l'indiquer dans la barre de gauche.
 
+### Tableaux en image
+
+Un tableau peut être ajouté comme une figure : son image `table1-1.png` dans le dossier du chapitre, et une
+ligne dans `rag-legendes-chN.txt` qui commence par « Table 1.1 » (ou « Table 1–1 »), suivie de son titre.
+Le texte qui cite « Table 1–1 » le fait remonter avec le paragraphe, Claude voit l'image et le cite [Table 1.1],
+et l'onglet Lire l'affiche sous le paragraphe qui le cite.
+
 ### Un autre livre (ex. Molecular Biology of the Cell, d'Alberts)
 
 Chaque livre en plus de Janeway va dans son propre sous-dossier, avec un fichier `livre.txt`
