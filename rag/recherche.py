@@ -50,7 +50,7 @@ def images_de(dossier: Path, genre: str, chap: str, num: str) -> list[Path]:
     if genre.startswith("Table"):
         motif = rf"tab(?:le)?-?{chap}-{num}"
     elif genre.startswith("Panel"):
-        motif = rf"panel-?{chap}-{num}(?:-?([a-z]))?"
+        motif = rf"panel-?{chap}-{num}(?:-?([a-z]+))?"
     else:
         motif = rf"fig-?{chap}-{num}"
     trouves = []
@@ -210,7 +210,7 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
 
     # Panels et tableaux en image sans ligne de légende : on les ajoute quand même, sous leur nom seul.
     for f in sorted(dossier.glob("*.png")):
-        m = re.fullmatch(r"(panel|tab(?:le)?)-?(\d+)-(\d+)(?:-?[a-z])?\.png", f.name, re.IGNORECASE)
+        m = re.fullmatch(r"(panel|tab(?:le)?)-?(\d+)-(\d+)(?:-?[a-z]+)?\.png", f.name, re.IGNORECASE)
         if m:
             genre = "Panel" if m.group(1).lower() == "panel" else "Table"
             if (nom_figure(genre, m.group(2), m.group(3)).split()[0], m.group(2), m.group(3)) not in vus:
