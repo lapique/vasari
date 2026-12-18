@@ -44,11 +44,11 @@ def nom_figure(genre: str, chap: str, num: str) -> str:
 def images_de(dossier: Path, genre: str, chap: str, num: str) -> list[Path]:
     """Les images d'une figure, d'un tableau ou d'un Panel (majuscules/minuscules indifférentes).
 
-    Figure : fig2-7.png. Tableau : table2-1.png, Tab-2-1.png ou tab2-1.png.
+    Figure : fig2-7.png. Tableau : table2-1.png, Tab-2-1.png, tab2-1.png, ou en plusieurs captures Table4-1A.png…
     Panel : Panel2-1-A.png, Panel2-1-B.png… (triées par lettre) ou panel2-1.png.
     """
     if genre.startswith("Table"):
-        motif = rf"tab(?:le)?-?{chap}-{num}"
+        motif = rf"tab(?:le)?-?{chap}-{num}(?:-?([a-z]+))?"   # Table4-1A.png, Table4-1B.png…
     elif genre.startswith("Panel"):
         motif = rf"panel-?{chap}-{num}(?:-?([a-z]+))?"
     else:
@@ -211,7 +211,7 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
     # Panels et tableaux en image sans ligne de légende : on les ajoute quand même, sous leur nom seul.
     for f in sorted(dossier.glob("*.png")):
         m = re.fullmatch(r"(panel|tab(?:le)?)-?(\d+)-(\d+)(?:-?[a-z]+)?\.png", f.name, re.IGNORECASE)
-        if m:
+        if m and m.group(2) == chapitre:      # une image d'un autre chapitre rangée ici est ignorée
             genre = "Panel" if m.group(1).lower() == "panel" else "Table"
             if (nom_figure(genre, m.group(2), m.group(3)).split()[0], m.group(2), m.group(3)) not in vus:
                 ajouter(genre, m.group(2), m.group(3), "")
