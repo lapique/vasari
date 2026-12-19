@@ -177,6 +177,8 @@ TEXTES = {
         "notes_images": "Joindre des images (capture, schéma, photo…)",
         "notes_images_aide": "Les images choisies sont jointes à la note quand vous cliquez sur « Enregistrer la note ».",
         "notes_retirer": "Retirer cette image",
+        "notes_coller": "📋 Cliquez ici, puis Ctrl+V pour coller une image (capture d'écran copiée)",
+        "notes_collee": "Image collée et jointe à la note.",
         "notes_captures": "Ou choisir parmi mes dernières captures d'écran ({d})",
         "notes_sans_captures": "Aucune capture d'écran trouvée sur le PC (dossiers cherchés : {d}). "
                                "Lancez l'appli avec RAG_CAPTURES=<dossier> pour en indiquer un autre.",
@@ -419,6 +421,8 @@ TEXTES = {
         "notes_images": "Attach images (screenshot, drawing, photo…)",
         "notes_images_aide": "The chosen images are attached to the note when you click \"Save note\".",
         "notes_retirer": "Remove this image",
+        "notes_coller": "📋 Click here, then Ctrl+V to paste an image (copied screenshot)",
+        "notes_collee": "Image pasted and attached to the note.",
         "notes_captures": "Or pick from my latest screenshots ({d})",
         "notes_sans_captures": "No screenshot found on the PC (folders searched: {d}). "
                                "Start the app with RAG_CAPTURES=<folder> to use another one.",
@@ -1301,6 +1305,62 @@ def dernieres_captures(n: int = 12) -> list[Path]:
     return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
+# Zone « coller une image » : le navigateur lit l'image du presse-papier (Ctrl+V) et l'envoie à Python
+# en data URL. Marche quel que soit le PC du navigateur, sans fenêtre de choix de fichier.
+_JS_COLLER = """
+export default function(component) {
+    const { data, setTriggerValue, parentElement } = component;
+    let zone = parentElement.querySelector('.zone');
+    if (!zone) {
+        zone = document.createElement('div');
+        zone.className = 'zone';
+        zone.tabIndex = 0;
+        parentElement.appendChild(zone);
+    }
+    zone.textContent = data;
+    zone.onclick = () => zone.focus();
+    zone.onpaste = (e) => {
+        const cd = e.clipboardData;
+        // Une image copiée (capture d'écran), ou un fichier image copié dans le gestionnaire de fichiers.
+        const fichiers = [...((cd && cd.files) || [])];
+        for (const it of ((cd && cd.items) || [])) {
+            if (it.kind === 'file') { const g = it.getAsFile(); if (g) fichiers.push(g); }
+        }
+        for (const f of fichiers) {
+            if (f.type && f.type.startsWith('image/')) {
+                const r = new FileReader();
+                r.onload = () => { setTriggerValue('image', r.result); zone.textContent = data; };
+                r.readAsDataURL(f);
+                e.preventDefault();
+                zone.textContent = '⏳';
+                return;
+            }
+        }
+    };
+}
+"""
+_CSS_COLLER = """
+.zone { border: 2px dashed var(--st-border-color, #bbb); border-radius: 8px; padding: 14px; cursor: text;
+        color: var(--st-text-color, #333); opacity: .8; font-size: .9rem; }
+.zone:focus { outline: none; border-color: var(--st-primary-color, #ff4b4b); opacity: 1; }
+"""
+zone_coller = st.components.v2.component("rag_coller_image", js=_JS_COLLER, css=_CSS_COLLER)
+
+
+def image_collee(url: str) -> str | None:
+    """Enregistre l'image d'une data URL (« data:image/png;base64,… ») dans .notes/images/ ; renvoie son nom."""
+    m = re.match(r"data:image/(png|jpeg|jpg|gif|webp);base64,(.+)", url or "", re.S)
+    if not m:
+        return None
+    donnees = base64.b64decode(m.group(2))
+    nom = hashlib.sha1(donnees).hexdigest()[:16] + "." + m.group(1).replace("jpeg", "jpg")
+    d = dossier_images_notes()
+    d.mkdir(parents=True, exist_ok=True)
+    if not (d / nom).exists():
+        (d / nom).write_bytes(donnees)
+    return nom
+
+
 def images_de(note: dict | None) -> list[Path]:
     """Les images d'une note qui existent encore sur le disque."""
     d = dossier_images_notes()
@@ -1465,6 +1525,16 @@ with tab_l:
                         enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
                                          [n for n in note.get("images", []) if n != image.name])
                         st.rerun()
+                # Coller une image (Ctrl+V) : jointe tout de suite à la note, avec le texte en cours.
+                collee = zone_coller(data=T["notes_coller"], key=f"coller_{cle_zone}", on_image_change=lambda: None)
+                nom_c = image_collee(getattr(collee, "image", None))
+                if nom_c:
+                    enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
+                                     (note or {}).get("images", []) + [nom_c])
+                    st.session_state[f"collee_{cle_zone}"] = True
+                    st.rerun()
+                if st.session_state.pop(f"collee_{cle_zone}", False):
+                    st.success(T["notes_collee"])
                 # Le compteur change la clé du champ d'envoi : il se vide après l'enregistrement.
                 cle_envoi = f"envoi_{cle_zone}_{st.session_state.get(f'nb_{cle_zone}', 0)}"
                 envoyees = st.file_uploader(T["notes_images"], type=["png", "jpg", "jpeg", "gif", "webp"],
