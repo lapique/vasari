@@ -165,7 +165,6 @@ TEXTES = {
         "notes_enregistrer": "Enregistrer la note",
         "notes_enregistree": "Note enregistrée.",
         "notes_supprimee": "Note supprimée.",
-        "notes_aide": "Videz le texte puis enregistrez pour supprimer la note.",
         "notes_intro": "Toutes les notes écrites sous les sections de l'onglet « Lire » (livre choisi dans la barre "
                        "de gauche). Pour modifier une note, retournez à sa section dans « Lire ».",
         "notes_chercher": "Chercher dans les notes (mot de la note ou du titre de section)",
@@ -174,16 +173,8 @@ TEXTES = {
         "notes_le": "modifiée le {date}",
         "notes_telecharger": "Télécharger ces notes (.md)",
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
-        "notes_images": "Joindre des images (capture, schéma, photo…)",
-        "notes_images_aide": "Les images choisies sont jointes à la note quand vous cliquez sur « Enregistrer la note ».",
         "notes_retirer": "Retirer cette image",
-        "notes_coller": "📋 Cliquez ici, puis Ctrl+V pour coller une image (capture d'écran copiée)",
-        "notes_collee": "Image collée et jointe à la note.",
-        "notes_captures": "Ou choisir parmi mes dernières captures d'écran ({d})",
-        "notes_sans_captures": "Aucune capture d'écran trouvée sur le PC (dossiers cherchés : {d}). "
-                               "Lancez l'appli avec RAG_CAPTURES=<dossier> pour en indiquer un autre.",
-        "notes_captures_aide": "Les {n} images les plus récentes de ce dossier du PC, sans passer par la fenêtre "
-                               "du navigateur. Visible seulement depuis le PC lui-même ou le réseau local.",
+        "notes_ajouter_capture": "Ajouter une capture d'écran",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -409,7 +400,6 @@ TEXTES = {
         "notes_enregistrer": "Save note",
         "notes_enregistree": "Note saved.",
         "notes_supprimee": "Note deleted.",
-        "notes_aide": "Clear the text and save to delete the note.",
         "notes_intro": "All the notes written under sections in the \"Read\" tab (for the book chosen in the "
                        "sidebar). To edit a note, go back to its section in \"Read\".",
         "notes_chercher": "Search notes (word in the note or in the section title)",
@@ -418,16 +408,8 @@ TEXTES = {
         "notes_le": "edited on {date}",
         "notes_telecharger": "Download these notes (.md)",
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
-        "notes_images": "Attach images (screenshot, drawing, photo…)",
-        "notes_images_aide": "The chosen images are attached to the note when you click \"Save note\".",
         "notes_retirer": "Remove this image",
-        "notes_coller": "📋 Click here, then Ctrl+V to paste an image (copied screenshot)",
-        "notes_collee": "Image pasted and attached to the note.",
-        "notes_captures": "Or pick from my latest screenshots ({d})",
-        "notes_sans_captures": "No screenshot found on the PC (folders searched: {d}). "
-                               "Start the app with RAG_CAPTURES=<folder> to use another one.",
-        "notes_captures_aide": "The {n} most recent images in this folder of the PC, without the browser's file "
-                               "window. Only shown from the PC itself or the local network.",
+        "notes_ajouter_capture": "Add a screenshot",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -1305,62 +1287,6 @@ def dernieres_captures(n: int = 12) -> list[Path]:
     return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
-# Zone « coller une image » : le navigateur lit l'image du presse-papier (Ctrl+V) et l'envoie à Python
-# en data URL. Marche quel que soit le PC du navigateur, sans fenêtre de choix de fichier.
-_JS_COLLER = """
-export default function(component) {
-    const { data, setTriggerValue, parentElement } = component;
-    let zone = parentElement.querySelector('.zone');
-    if (!zone) {
-        zone = document.createElement('div');
-        zone.className = 'zone';
-        zone.tabIndex = 0;
-        parentElement.appendChild(zone);
-    }
-    zone.textContent = data;
-    zone.onclick = () => zone.focus();
-    zone.onpaste = (e) => {
-        const cd = e.clipboardData;
-        // Une image copiée (capture d'écran), ou un fichier image copié dans le gestionnaire de fichiers.
-        const fichiers = [...((cd && cd.files) || [])];
-        for (const it of ((cd && cd.items) || [])) {
-            if (it.kind === 'file') { const g = it.getAsFile(); if (g) fichiers.push(g); }
-        }
-        for (const f of fichiers) {
-            if (f.type && f.type.startsWith('image/')) {
-                const r = new FileReader();
-                r.onload = () => { setTriggerValue('image', r.result); zone.textContent = data; };
-                r.readAsDataURL(f);
-                e.preventDefault();
-                zone.textContent = '⏳';
-                return;
-            }
-        }
-    };
-}
-"""
-_CSS_COLLER = """
-.zone { border: 2px dashed var(--st-border-color, #bbb); border-radius: 8px; padding: 14px; cursor: text;
-        color: var(--st-text-color, #333); opacity: .8; font-size: .9rem; }
-.zone:focus { outline: none; border-color: var(--st-primary-color, #ff4b4b); opacity: 1; }
-"""
-zone_coller = st.components.v2.component("rag_coller_image", js=_JS_COLLER, css=_CSS_COLLER)
-
-
-def image_collee(url: str) -> str | None:
-    """Enregistre l'image d'une data URL (« data:image/png;base64,… ») dans .notes/images/ ; renvoie son nom."""
-    m = re.match(r"data:image/(png|jpeg|jpg|gif|webp);base64,(.+)", url or "", re.S)
-    if not m:
-        return None
-    donnees = base64.b64decode(m.group(2))
-    nom = hashlib.sha1(donnees).hexdigest()[:16] + "." + m.group(1).replace("jpeg", "jpg")
-    d = dossier_images_notes()
-    d.mkdir(parents=True, exist_ok=True)
-    if not (d / nom).exists():
-        (d / nom).write_bytes(donnees)
-    return nom
-
-
 def images_de(note: dict | None) -> list[Path]:
     """Les images d'une note qui existent encore sur le disque."""
     d = dossier_images_notes()
@@ -1520,43 +1446,24 @@ with tab_l:
                 st.text_area(T["notes_label"], key=cle_zone, height=120, label_visibility="collapsed")
                 # Images déjà jointes, chacune avec un bouton pour la retirer.
                 for image in images_de(note):
-                    afficher_image(image, min(700, Image.open(image).width))
+                    afficher_image(image, min(500, Image.open(image).width))
                     if st.button(T["notes_retirer"], key=f"ret_{cle_zone}_{image.name}", icon="🗑️"):
                         enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
                                          [n for n in note.get("images", []) if n != image.name])
                         st.rerun()
-                # Coller une image (Ctrl+V) : jointe tout de suite à la note, avec le texte en cours.
-                collee = zone_coller(data=T["notes_coller"], key=f"coller_{cle_zone}", on_image_change=lambda: None)
-                nom_c = image_collee(getattr(collee, "image", None))
-                if nom_c:
-                    enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
-                                     (note or {}).get("images", []) + [nom_c])
-                    st.session_state[f"collee_{cle_zone}"] = True
-                    st.rerun()
-                if st.session_state.pop(f"collee_{cle_zone}", False):
-                    st.success(T["notes_collee"])
-                # Le compteur change la clé du champ d'envoi : il se vide après l'enregistrement.
-                cle_envoi = f"envoi_{cle_zone}_{st.session_state.get(f'nb_{cle_zone}', 0)}"
-                envoyees = st.file_uploader(T["notes_images"], type=["png", "jpg", "jpeg", "gif", "webp"],
-                                            accept_multiple_files=True, key=cle_envoi, help=T["notes_images_aide"])
-                # Sans la fenêtre de choix du navigateur (qui ne s'ouvre pas toujours sous Linux) :
-                # les dernières captures d'écran du PC, lues directement sur le disque.
-                local = acces_local()
-                captures = dernieres_captures() if local else []
-                choisies_c = []
-                if local and not captures:
-                    st.caption(T["notes_sans_captures"].format(d=", ".join(d for d in DOSSIERS_CAPTURES if d)))
+                # Ajouter une capture : une seule liste, les dernières captures d'écran (dossier RAG_CAPTURES).
+                captures = dernieres_captures() if acces_local() else []
+                capture = None
                 if captures:
-                    choisies_c = st.multiselect(
-                        T["notes_captures"].format(d=dossier_captures()), captures, key=f"capt_{cle_envoi}",
-                        format_func=lambda f: f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}",
-                        help=T["notes_captures_aide"].format(n=len(captures)))
-                    for f in choisies_c:
-                        afficher_image(f, min(400, Image.open(f).width))
+                    nb = st.session_state.get(f"nb_{cle_zone}", 0)   # change après l'enregistrement : liste remise à zéro
+                    capture = st.selectbox(
+                        T["notes_ajouter_capture"], [None] + captures, key=f"capt_{cle_zone}_{nb}",
+                        format_func=lambda f: "—" if f is None else
+                        f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}")
                 c1, c2 = st.columns([1, 3])
                 if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                     texte_n = st.session_state[cle_zone]
-                    images_n = (note or {}).get("images", []) + [enregistrer_image_note(f) for f in list(envoyees or []) + choisies_c]
+                    images_n = (note or {}).get("images", []) + ([enregistrer_image_note(capture)] if capture else [])
                     enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n, images_n)
                     st.session_state[f"nb_{cle_zone}"] = st.session_state.get(f"nb_{cle_zone}", 0) + 1
                     st.session_state[f"ok_{cle_zone}"] = bool(texte_n.strip() or images_n)
@@ -1565,7 +1472,7 @@ with tab_l:
                     ok = st.session_state.pop(f"ok_{cle_zone}")
                     c2.success(T["notes_enregistree"] if ok else T["notes_supprimee"])
                 elif note:
-                    c2.caption(T["notes_le"].format(date=note["date"]) + " · " + T["notes_aide"])
+                    c2.caption(T["notes_le"].format(date=note["date"]))
 
 
 # Onglet Notes : toutes les notes des chapitres du livre choisi, dans l'ordre du livre, avec une recherche.
