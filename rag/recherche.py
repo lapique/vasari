@@ -283,7 +283,8 @@ def charger_chapitres(dossiers: list) -> list[Morceau]:
 
 # ---------------------------------------------------------------- glossaire
 
-RE_CHAPITRES_GLOSSAIRE = re.compile(r"\((?:Chapters?|Appendix|Appendices)\s[^()]*\)\s*$")
+# « (Chapters 9, 11) » en fin d'entrée, éventuellement suivi d'un renvoi « (Figure 11–16) » (Alberts).
+RE_CHAPITRES_GLOSSAIRE = re.compile(r"\((?:Chapters?|Appendix|Appendices)\s[^()]*\)(?=(?:\s*\([^()]*\))*\s*$)")
 
 
 def separer_terme(entree: str) -> tuple[str, str]:
@@ -328,16 +329,22 @@ def _entrees_glossaire(contenu: str, sigle: str = "") -> list[Morceau]:
     morceaux = []
     for bloc in re.split(r"\n\s*\n", contenu):
         lignes = [l for l in bloc.strip().splitlines() if l.strip().lower() not in ("glossary", "glossaire")]
-        entree = " ".join(" ".join(lignes).split())
+        texte = " ".join(lignes)
+        # « terme<TAB>définition » : la coupure est donnée (glossaire d'Alberts converti).
+        terme_donne = texte.split("\t", 1)[0].strip() if "\t" in texte else None
+        entree = " ".join(texte.split())
         # Lignes vides, titre « Glossary », lettres de l'alphabet (« A », « B »…) : pas des entrées.
         if not entree or entree.lower() in ("glossary", "glossaire") or len(entree) <= 2:
             continue
-        terme, definition = separer_terme(entree)
+        if terme_donne:
+            terme, definition = terme_donne, entree[len(" ".join(terme_donne.split())):].strip()
+        else:
+            terme, definition = separer_terme(entree)
         m = RE_CHAPITRES_GLOSSAIRE.search(definition)
         chapitres = m.group(0).strip("() ") if m else ""
         morceaux.append(Morceau(
             id=f"{sigle} Glossary: {terme}".strip(), type="glossaire", chapitre=chapitres, section=terme,
-            texte=entree, figures_citees=_figures_citees(entree), livre=sigle,
+            texte=entree, figures_citees=[f"{sigle} {f}".strip() for f in _figures_citees(entree)], livre=sigle,
         ))
     return morceaux
 
