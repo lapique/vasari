@@ -20,8 +20,8 @@ import streamlit.components.v1 as components
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import (TITRE_DEFAUT, client, comparer, cout, estimer_cout, figures_a_joindre, figures_citees,  # noqa: E402
-                        repondre, requete_anglaise, rechercher, resumer_chapitre)
+from claude_rag import (TITRE_DEFAUT, client, comparer, corriger_quiz, cout, estimer_cout, figures_a_joindre,  # noqa: E402
+                        figures_citees, poser_questions, repondre, requete_anglaise, rechercher, resumer_chapitre)
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
@@ -140,6 +140,22 @@ TEXTES = {
         "lire_intro": "Le texte du livre, section par section, avec les figures. Gratuit : aucun appel à Claude.",
         "lire_chapitre": "Chapitre",
         "lire_sections": "Sections à afficher (de … à …)",
+        "onglet_quiz": "Quiz",
+        "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
+                      "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
+        "quiz_nb": "Nombre de questions",
+        "quiz_generer": "Poser les questions",
+        "quiz_nouveau": "Nouvelles questions",
+        "quiz_en_cours": "Claude prépare les questions…",
+        "quiz_vide": "Claude n'a pas pu écrire de questions. Réessayez (ou choisissez d'autres sections).",
+        "quiz_question": "Question {n}",
+        "quiz_reponse": "Votre réponse",
+        "quiz_corriger": "Corriger mes réponses",
+        "quiz_correction": "Correction",
+        "quiz_attendu": "Voir la réponse attendue",
+        "quiz_sources": "Sources : {s}",
+        "quiz_estimation": "Ces sections : {mots} mots, environ {tokens} tokens à chaque appel "
+                           "(questions puis correction), soit environ {cout} $ ({cents} centimes) pour le tout.",
         "resume_intro": "Le chapitre entier (texte et légendes, sans les images) est envoyé à Claude, "
                         "qui en fait un résumé complet. Le résumé est enregistré : le relire ensuite est gratuit.",
         "resume_choix": "Chapitre à résumer",
@@ -343,6 +359,22 @@ TEXTES = {
         "lire_intro": "The book's text, section by section, with its figures. Free: no Claude call.",
         "lire_chapitre": "Chapter",
         "lire_sections": "Sections to show (from … to …)",
+        "onglet_quiz": "Quiz",
+        "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
+                      "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
+        "quiz_nb": "Number of questions",
+        "quiz_generer": "Ask me questions",
+        "quiz_nouveau": "New questions",
+        "quiz_en_cours": "Claude is writing the questions…",
+        "quiz_vide": "Claude could not write questions. Try again (or choose other sections).",
+        "quiz_question": "Question {n}",
+        "quiz_reponse": "Your answer",
+        "quiz_corriger": "Grade my answers",
+        "quiz_correction": "Grading",
+        "quiz_attendu": "Show the expected answer",
+        "quiz_sources": "Sources: {s}",
+        "quiz_estimation": "These sections: {mots} words, about {tokens} tokens per call "
+                           "(questions then grading), about ${cout} ({cents} cents) in all.",
         "resume_intro": "The whole chapter (text and legends, without images) is sent to Claude, "
                         "which writes a full summary. The summary is saved, so reading it again is free.",
         "resume_choix": "Chapter to summarize",
@@ -666,13 +698,14 @@ def texte_cout(usage: dict) -> str:
 # Les onglets propres à l'immunologie (glossaire de Janeway, cellules immunitaires, SMR, guide)
 # n'apparaissent que si Janeway est choisi.
 # Le glossaire est celui du livre choisi : son onglet apparaît aussi pour un autre livre qui en a un.
-noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_comparer"], T["onglet_resume"]]
+noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_quiz"], T["onglet_comparer"],
+                T["onglet_resume"]]
 if avec_janeway or index_glossaire:
     noms_onglets.append(T["onglet_glossaire"])
 if avec_janeway:
     noms_onglets += [T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
 onglets = list(st.tabs(noms_onglets)) + [None] * 4
-tab_q, tab_l, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:8]
+tab_q, tab_l, tab_quiz, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:9]
 
 if tab_man is not None:
     with tab_man:
@@ -1150,3 +1183,122 @@ with tab_l:
                     for image in f.images:
                         afficher_image(image, max(150, Image.open(image).width * taille // 100))
                     st.caption(f.texte)
+
+
+# Onglet Quiz : réviser comme un étudiant. Claude pose des questions sur les sections choisies
+# (texte + légendes de leurs figures, et quelques images), l'étudiant répond, Claude corrige en citant le livre.
+# Seuls les chapitres du livre choisi sont proposés (avec Alberts seul, rien de Janeway).
+with tab_quiz:
+    st.caption(T["quiz_intro"])
+    chap_z = st.selectbox(T["lire_chapitre"], list(disponibles), format_func=nom_chapitre, key="quiz_chap")
+    ch_z = disponibles[chap_z]
+    morceaux_z = morceaux_du_chapitre(str(ch_z.dossier), ch_z.sigle)
+    sections_z = list(dict.fromkeys(m.section for m in morceaux_z if m.type == "texte"))
+    if sections_z:
+        court_z = lambda x: x if len(x) <= 70 else x[:67] + "…"  # noqa: E731
+        if len(sections_z) > 1:
+            debut_z, fin_z = st.select_slider(T["lire_sections"], options=sections_z,
+                                              value=(sections_z[0], sections_z[min(2, len(sections_z) - 1)]),
+                                              format_func=court_z, key=f"quiz_plage_{chap_z}")
+        else:
+            debut_z = fin_z = sections_z[0]
+        choisies_z = sections_z[sections_z.index(debut_z):sections_z.index(fin_z) + 1]
+        nb_q = st.radio(T["quiz_nb"], [3, 5, 8, 10], index=1, horizontal=True, key="quiz_nb")
+        # Extraits envoyés à Claude : les paragraphes des sections, puis les légendes des figures qu'ils citent.
+        textes_z = [m for m in morceaux_z if m.type == "texte" and m.section in choisies_z]
+        legendes_z = {m.figure: m for m in morceaux_z if m.type == "figure"}
+        figs_z = list(dict.fromkeys(f for m in textes_z for f in m.figures_citees if f in legendes_z))
+        extraits_z = textes_z + [legendes_z[f] for f in figs_z]
+        titre_z = ch_z.livre.titre if ch_z.livre else titre
+        sigle_z = ch_z.sigle if ch_z.livre else ""
+
+        mots_z = sum(len(m.texte.split()) for m in extraits_z)
+        tokens_z = int(mots_z * 1.4) + 800 + 1600 * min(nb_images, len(figs_z))
+        d, c = montant(cout(2 * tokens_z, 4000))
+        st.caption(T["quiz_estimation"].format(mots=f"{mots_z:,}".replace(",", " "),
+                                               tokens=f"{tokens_z:,}".replace(",", " "), cout=d, cents=c))
+
+        cle_quiz = (chap_z, debut_z, fin_z, nb_q, langue)
+        quiz = st.session_state.get("quiz")
+        if quiz and quiz["cle"] != cle_quiz:
+            quiz = None          # autre chapitre, autres sections ou autre langue : on repart de zéro
+
+        def erreur_api(e: Exception) -> None:
+            if isinstance(e, anthropic.AuthenticationError):
+                st.error(T["err_cle"])
+            elif isinstance(e, anthropic.APIConnectionError):
+                st.error(T["err_connexion"])
+            elif isinstance(e, anthropic.APIStatusError):
+                st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+            else:
+                st.error(T["err_sans_cle"])
+
+        if st.button(T["quiz_nouveau"] if quiz else T["quiz_generer"], type="secondary" if quiz else "primary",
+                     key="quiz_generer"):
+            usage_z: dict = {}
+            try:
+                with st.spinner(T["quiz_en_cours"]):
+                    questions = poser_questions(client(cle or None), extraits_z, nb_q, langue, titre_z,
+                                                sigle_z, nb_images, usage_z)
+            except (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError,
+                    TypeError) as e:
+                erreur_api(e)
+                st.stop()
+            if not questions:
+                st.warning(T["quiz_vide"])
+                quiz = None
+            else:
+                quiz = {"cle": cle_quiz, "numero": st.session_state.get("quiz_numero", 0) + 1,
+                        "questions": questions, "correction": None, "usage": usage_z}
+                st.session_state["quiz_numero"] = quiz["numero"]
+            st.session_state["quiz"] = quiz
+
+        if quiz:
+            sigles_z = (sigle_z,) if sigle_z else ()
+            reponses = []
+            for i, q in enumerate(quiz["questions"], 1):
+                with st.container(border=True):
+                    st.markdown(f"**{T['quiz_question'].format(n=i)}.** {q['question']}")
+                    # La figure sur laquelle porte la question, affichée au-dessus de la zone de réponse.
+                    for nom in figures_citees(q.get("figure") or "", sigles_z)[:1]:
+                        f = legendes_z.get(nom)
+                        if f is not None:
+                            for image in f.images:
+                                afficher_image(image, max(150, Image.open(image).width * taille // 100))
+                            st.caption(f.figure)
+                    reponses.append(st.text_area(T["quiz_reponse"], key=f"quiz_rep_{quiz['numero']}_{i}",
+                                                 height=110))
+                    if quiz["correction"]:
+                        with st.expander(T["quiz_attendu"]):
+                            st.markdown(q.get("attendu") or "")
+                            sources = (q.get("sources") or []) + ([q["figure"]] if q.get("figure") else [])
+                            if sources:
+                                st.caption(T["quiz_sources"].format(s=", ".join(sources)))
+
+            if st.button(T["quiz_corriger"], type="primary", key="quiz_corriger"):
+                try:
+                    st.subheader(T["quiz_correction"])
+                    correction = st.write_stream(corriger_quiz(client(cle or None), extraits_z, quiz["questions"],
+                                                               reponses, langue, titre_z, sigle_z, quiz["usage"]))
+                except (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError,
+                        TypeError) as e:
+                    erreur_api(e)
+                    st.stop()
+                quiz["correction"] = correction
+                st.session_state["quiz"] = quiz
+                st.rerun()       # pour afficher aussi les réponses attendues sous chaque question
+            elif quiz["correction"]:
+                st.subheader(T["quiz_correction"])
+                st.markdown(quiz["correction"])
+            if quiz.get("usage"):
+                st.caption(texte_cout(quiz["usage"]))
+
+            # Figures citées dans la correction (celles des sections choisies).
+            if quiz["correction"]:
+                for nom in figures_citees(quiz["correction"], sigles_z):
+                    f = legendes_z.get(nom)
+                    if f is not None and f.images and not any(
+                            nom in figures_citees(q.get("figure") or "", sigles_z) for q in quiz["questions"]):
+                        for image in f.images:
+                            afficher_image(image, max(150, Image.open(image).width * taille // 100))
+                        st.caption(f.texte)
