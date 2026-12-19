@@ -9,6 +9,7 @@ import base64
 import hashlib
 import html
 import io
+import ipaddress
 import json
 import os
 import re
@@ -177,6 +178,8 @@ TEXTES = {
         "notes_images_aide": "Les images choisies sont jointes à la note quand vous cliquez sur « Enregistrer la note ».",
         "notes_retirer": "Retirer cette image",
         "notes_captures": "Ou choisir parmi mes dernières captures d'écran ({d})",
+        "notes_sans_captures": "Aucune capture d'écran trouvée sur le PC (dossiers cherchés : {d}). "
+                               "Lancez l'appli avec RAG_CAPTURES=<dossier> pour en indiquer un autre.",
         "notes_captures_aide": "Les {n} images les plus récentes de ce dossier du PC, sans passer par la fenêtre "
                                "du navigateur. Visible seulement depuis le PC lui-même ou le réseau local.",
         "onglet_quiz": "Quiz",
@@ -417,6 +420,8 @@ TEXTES = {
         "notes_images_aide": "The chosen images are attached to the note when you click \"Save note\".",
         "notes_retirer": "Remove this image",
         "notes_captures": "Or pick from my latest screenshots ({d})",
+        "notes_sans_captures": "No screenshot found on the PC (folders searched: {d}). "
+                               "Start the app with RAG_CAPTURES=<folder> to use another one.",
         "notes_captures_aide": "The {n} most recent images in this folder of the PC, without the browser's file "
                                "window. Only shown from the PC itself or the local network.",
         "onglet_quiz": "Quiz",
@@ -1254,32 +1259,45 @@ def enregistrer_image_note(fichier) -> str:
     return nom
 
 
+EXTENSIONS_IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 # Dossier des captures d'écran du PC où tourne l'appli (réglable par RAG_CAPTURES).
 DOSSIERS_CAPTURES = [os.environ.get("RAG_CAPTURES", ""), "~/Pictures/Screenshots", "~/Images/Captures d’écran",
-                     "~/Images/Captures d'écran", "~/Pictures"]
+                     "~/Images/Captures d'écran", "~/Images/Screenshots", "~/Pictures", "~/Images"]
 
 
 def dossier_captures() -> Path | None:
+    """Le premier dossier de la liste qui existe et contient au moins une image."""
     for d in DOSSIERS_CAPTURES:
-        if d and Path(d).expanduser().is_dir():
-            return Path(d).expanduser()
+        p = Path(d).expanduser() if d else None
+        if p and p.is_dir() and any(f.suffix.lower() in EXTENSIONS_IMAGES for f in p.iterdir()):
+            return p
     return None
 
 
 def acces_local() -> bool:
     """Vrai si la page est ouverte depuis le PC lui-même ou le réseau local (pas par l'adresse publique) :
     la liste des captures d'écran n'est alors pas montrée aux collègues."""
-    hote = (st.context.headers.get("Host") or "").split(":")[0]
-    ip = st.context.ip_address or ""
-    prive = lambda x: x in ("localhost", "127.0.0.1", "::1") or x.startswith(("192.168.", "10."))  # noqa: E731
-    return prive(hote) and (not ip or prive(ip))
+    def prive(x: str) -> bool:
+        x = x.strip().strip("[]")
+        if x in ("", "localhost") or x.endswith(".local"):
+            return True
+        try:
+            a = ipaddress.ip_address(x)
+        except ValueError:
+            return False          # un nom de domaine : l'adresse publique
+        a = getattr(a, "ipv4_mapped", None) or a       # « ::ffff:127.0.0.1 »
+        return a.is_private or a.is_loopback or a.is_link_local
+
+    hote = st.context.headers.get("Host") or ""
+    hote = hote.rsplit(":", 1)[0] if hote.count(":") == 1 or hote.startswith("[") else hote
+    return prive(hote) and prive(st.context.ip_address or "")
 
 
 def dernieres_captures(n: int = 12) -> list[Path]:
     d = dossier_captures()
     if d is None:
         return []
-    images = [f for f in d.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp")]
+    images = [f for f in d.iterdir() if f.suffix.lower() in EXTENSIONS_IMAGES]
     return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
@@ -1453,8 +1471,11 @@ with tab_l:
                                             accept_multiple_files=True, key=cle_envoi, help=T["notes_images_aide"])
                 # Sans la fenêtre de choix du navigateur (qui ne s'ouvre pas toujours sous Linux) :
                 # les dernières captures d'écran du PC, lues directement sur le disque.
-                captures = dernieres_captures() if acces_local() else []
+                local = acces_local()
+                captures = dernieres_captures() if local else []
                 choisies_c = []
+                if local and not captures:
+                    st.caption(T["notes_sans_captures"].format(d=", ".join(d for d in DOSSIERS_CAPTURES if d)))
                 if captures:
                     choisies_c = st.multiselect(
                         T["notes_captures"].format(d=dossier_captures()), captures, key=f"capt_{cle_envoi}",
