@@ -416,3 +416,128 @@ def resumer_chapitre(cl: anthropic.Anthropic, chapitre: str, texte: str,
     if final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to summarize this chapter.)_" if langue == "English"
                else "\n\n_(Claude a refusé de résumer ce chapitre.)_")
+
+
+# ---------------------------------------------------------------------------
+# Quiz : Claude pose des questions sur quelques sections, puis corrige les réponses de l'étudiant.
+
+CONSIGNE_QUIZ = """Tu es un enseignant de biologie qui prépare un petit contrôle de révision. \
+On te donne des sections de {titre} (en anglais), avec les légendes de leurs figures \
+et parfois les images de ces figures.
+Écris exactement {nb} questions en {langue}, tirées UNIQUEMENT de ces extraits :
+- des questions qui vérifient la compréhension (mécanismes, rôles, comparaisons, « pourquoi »), \
+pas seulement des définitions ; mélange les niveaux (facile → plus difficile) ;
+- chaque question doit avoir une réponse courte (2 à 5 phrases) qu'on trouve dans les extraits ;
+- si une figure s'y prête, pose une question sur la figure (ce qu'elle montre, comment la lire) et indique-la ;
+{termes}Réponds UNIQUEMENT par un tableau JSON, sans texte autour, de la forme :
+[{{"question": "…", "attendu": "les points clés de la bonne réponse, en {langue}", \
+"sources": ["{p}section 1-3"], "figure": "{p}Fig. 1.12" ou null}}]
+Dans "sources" et "figure", reprends exactement les numéros de l'attribut source des extraits."""
+
+CONSIGNE_CORRECTION = """Tu es un enseignant de biologie bienveillant mais exigeant. Tu corriges \
+les réponses d'un étudiant à un petit contrôle sur {titre}, en {langue}, \
+uniquement à partir des extraits fournis (en anglais).
+Pour chaque question, dans l'ordre :
+- un titre « Question N » suivi d'une note : ✅ juste, 🟡 partielle, ❌ fausse ou absente ;
+- ce qui est juste, ce qui manque ou est faux, en peu de mots ;
+- la bonne réponse, courte, en citant la source entre crochets, en reprenant exactement l'attribut source \
+de l'extrait, ex. [{p}section 1-3] ou [{p}Fig. 1.12].
+{termes}Termine par une ligne « Score : X / {nb} » (une réponse partielle compte 0,5 ; écris 0.5 en anglais) \
+et 2 ou 3 conseils de révision (sections ou figures à relire). \
+Ne dis jamais « le manuel » : nomme le livre par son titre court ({court})."""
+
+
+def _langue_quiz(langue: str) -> tuple[str, str]:
+    if langue == "English":
+        return "anglais (write everything in English)", ""
+    return "français", ("- garde les termes techniques anglais entre parenthèses quand c'est utile "
+                        "(ex. « vaccins conjugués (conjugate vaccines) »).\n")
+
+
+def _contenu_quiz(extraits: list[Morceau], langue: str, nb_images: int, fin: str) -> list[dict]:
+    """Images des figures (au plus nb_images), puis les extraits, puis la demande."""
+    contenu: list[dict] = []
+    for m in figures_a_joindre(extraits, nb_images):
+        for i, image in enumerate(m.images, 1):
+            partie = f" ({i}/{len(m.images)})" if len(m.images) > 1 else ""
+            contenu.append({"type": "text", "text": f"Image : {m.figure}{partie}"})
+            contenu.append({"type": "image", "source": {
+                "type": "base64", "media_type": "image/png",
+                "data": base64.standard_b64encode(image.read_bytes()).decode()}})
+    contenu.append({"type": "text", "text": f"<extraits>\n{contexte(extraits, langue)}\n</extraits>\n\n{fin}"})
+    return contenu
+
+
+def lire_questions(texte: str) -> list[dict]:
+    """Le tableau JSON écrit par Claude (on tolère du texte ou des ``` autour)."""
+    import json
+    debut, fin = texte.find("["), texte.rfind("]")
+    if debut < 0 or fin <= debut:
+        return []
+    try:
+        brut = json.loads(texte[debut:fin + 1])
+    except json.JSONDecodeError:
+        return []
+    questions = []
+    for q in brut if isinstance(brut, list) else []:
+        if isinstance(q, dict) and str(q.get("question", "")).strip():
+            questions.append({"question": str(q["question"]).strip(),
+                              "attendu": str(q.get("attendu") or "").strip(),
+                              "sources": [str(s) for s in q.get("sources") or []],
+                              "figure": str(q["figure"]).strip() if q.get("figure") else None})
+    return questions
+
+
+def poser_questions(cl: anthropic.Anthropic, extraits: list[Morceau], nb: int = 5,
+                    langue: str = "Français", titre: str = TITRE_DEFAUT, sigle: str = "",
+                    nb_images: int = 4, usage: dict | None = None) -> list[dict]:
+    """Claude écrit `nb` questions sur les extraits (sections choisies + légendes de leurs figures).
+    Chaque question : {question, attendu, sources, figure}. Liste vide si Claude refuse."""
+    lang, termes = _langue_quiz(langue)
+    p = f"{sigle} " if sigle else ""
+    r = cl.beta.messages.create(
+        model=MODELE,
+        max_tokens=8000,
+        betas=BETAS,
+        fallbacks="default",
+        output_config={"effort": "medium"},
+        system=CONSIGNE_QUIZ.format(titre=titre, nb=nb, langue=lang, termes=termes, p=p),
+        messages=[{"role": "user", "content": _contenu_quiz(
+            extraits, langue, nb_images, f"Écris les {nb} questions du contrôle.")}],
+    )
+    compter(usage, r.usage)
+    if r.stop_reason == "refusal":
+        return []
+    return lire_questions(_texte(r))[:nb]
+
+
+def corriger_quiz(cl: anthropic.Anthropic, extraits: list[Morceau], questions: list[dict],
+                  reponses: list[str], langue: str = "Français", titre: str = TITRE_DEFAUT,
+                  sigle: str = "", usage: dict | None = None) -> Iterator[str]:
+    """Corrige les réponses de l'étudiant, morceau par morceau (affichage progressif).
+    Les images ne sont pas renvoyées (la réponse attendue, écrite avec elles, suffit) : ça coûte moins."""
+    lang, termes = _langue_quiz(langue)
+    p = f"{sigle} " if sigle else ""
+    copie = "\n\n".join(
+        f"<question numero=\"{i}\">\n{q['question']}\n"
+        f"<reponse_attendue>{q.get('attendu', '')}</reponse_attendue>\n"
+        f"<sources>{', '.join(q.get('sources') or [])}{', ' + q['figure'] if q.get('figure') else ''}</sources>\n"
+        f"<reponse_etudiant>{(r or '').strip() or '(pas de réponse)'}</reponse_etudiant>\n</question>"
+        for i, (q, r) in enumerate(zip(questions, reponses), 1))
+    with cl.beta.messages.stream(
+        model=MODELE,
+        max_tokens=8000,
+        betas=BETAS,
+        fallbacks="default",
+        output_config={"effort": "medium"},
+        system=CONSIGNE_CORRECTION.format(titre=titre, court=titre.split(",")[0], langue=lang,
+                                          termes=termes, p=p, nb=len(questions)),
+        messages=[{"role": "user", "content": _contenu_quiz(
+            extraits, langue, 0, f"<copie>\n{copie}\n</copie>\n\nCorrige cette copie.")}],
+    ) as flux:
+        yield from flux.text_stream
+        final = flux.get_final_message()
+    compter(usage, final.usage)
+    if final.stop_reason == "refusal":
+        yield ("\n\n_(Claude declined to grade these answers.)_" if langue == "English"
+               else "\n\n_(Claude a refusé de corriger ces réponses.)_")

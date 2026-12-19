@@ -123,7 +123,7 @@ navigateur et entrez le mot de passe que Francis vous a transmis.</li>
 donne les noms français, suivis des noms anglais entre parenthèses.</li>
 <li>Vous pouvez poser vos questions en anglais ou en français. La langue de la réponse suit le choix
 Language / Langue (anglais par défaut), quelle que soit la langue de la question.</li>
-<li>En plus de ce manuel, la page a six onglets : <b>Question</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
+<li>En plus de ce manuel, la page a huit onglets : <b>Question</b>, <b>Lire</b>, <b>Quiz</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
 <b>Glossaire</b>, <b>Cellules immunitaires × traits</b> et <b>Analyses génétiques (SMR)</b>. La plupart du temps,
 seul l’onglet <b>Question</b> vous servira. Le dernier onglet, <b>📘 Manuel</b>, affiche ce manuel ; le bouton
 <b>Manuel d’utilisation (PDF)</b>, en haut de la barre de gauche, le télécharge.</li>
@@ -184,6 +184,10 @@ est actif, après reranker (c’est cette colonne qui sert aux réponses). Une p
 passage : vert, trouvé par les deux méthodes ; bleu, seulement par le sens ; orange, seulement par les mots-clés.
 Claude n’écrit pas de réponse. La case <b>Traduire d’abord en anglais avec Claude</b> coûte moins d’un centime ;
 décochez-la pour une question déjà en anglais. Utile pour comprendre pourquoi une réponse a raté un passage.</p>
+<p><b>Quiz</b> sert à réviser : choisissez un chapitre, une plage de sections et le nombre de questions, puis
+<b>Poser les questions</b>. Claude pose des questions de compréhension tirées de ces sections, parfois sur une
+figure. Répondez dans les zones de texte, puis <b>Corriger mes réponses</b> : chaque réponse est notée
+(✅ 🟡 ❌), avec la bonne réponse, la section ou la figure à relire et un score. Le coût estimé s’affiche avant.</p>
 <p><b>Résumé de chapitre</b> <em class="ui">(Chapter summary)</em> fait résumer un chapitre entier par Claude
 (texte et légendes, sans les images). Choisissez le chapitre : le coût estimé s’affiche avant le clic (environ
 20 centimes pour le chapitre 16). Le résumé est enregistré : si quelqu’un l’a déjà demandé, il s’affiche
@@ -232,6 +236,7 @@ Le coût réel s’affiche après chaque réponse.</p>
 <tr><td>Une question (onglet Question)</td><td>4 à 7 centimes</td></tr>
 <tr><td>Une question avec le GWAS Catalog</td><td>1 à 3 centimes de plus</td></tr>
 <tr><td>Chaque figure montrée à Claude</td><td>0,1 à 0,3 centime</td></tr>
+<tr><td>Un quiz de 5 questions sur 3 sections (questions + correction)</td><td>environ 10 centimes</td></tr>
 <tr><td>Résumé d’un chapitre (première fois)</td><td>environ 20 centimes</td></tr>
 <tr><td>Relire un résumé enregistré</td><td>gratuit</td></tr>
 <tr><td>Comparer les recherches, avec traduction</td><td>moins d’un centime</td></tr>
@@ -273,7 +278,7 @@ and enter the password Francis gave you.</li>
 French.</li>
 <li>You can ask in English or French. The answer’s language follows the Language / Langue choice (English by
 default), whatever the language of the question.</li>
-<li>Besides this guide, the page has six tabs: <b>Question</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
+<li>Besides this guide, the page has eight tabs: <b>Question</b>, <b>Read</b>, <b>Quiz</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
 <b>Immune cells × traits</b> and <b>Genetic analyses (SMR)</b>. Most of the time you only need the
 <b>Question</b> tab. The last tab, <b>📘 User guide</b>, shows this guide; the <b>User guide (PDF)</b> button at the
 top of the sidebar downloads it.</li>
@@ -329,6 +334,10 @@ answers). A coloured dot shows where each passage came from: green, found by bot
 orange, only by keywords. Claude writes no answer. The <b>Translate into English with Claude first</b> checkbox
 costs under one cent; untick it for a question already in English. Useful to understand why an answer missed a
 passage.</p>
+<p><b>Quiz</b> is for revising: pick a chapter, a range of sections and the number of questions, then
+<b>Ask me questions</b>. Claude asks comprehension questions drawn from those sections, sometimes about a
+figure. Type your answers, then <b>Grade my answers</b>: each answer is marked (✅ 🟡 ❌), with the right
+answer, the section or figure to reread and a score. The estimated cost shows beforehand.</p>
 <p><b>Chapter summary</b> has Claude summarize a whole chapter (text and legends, without images). Pick the
 chapter: the estimated cost shows before you click (about 20 cents for chapter 16). The summary is saved: if
 someone already asked for it, it shows for free. Use <b>Summarize again (paid)</b> only if the saved summary does
@@ -374,6 +383,7 @@ shown after each answer.</p>
 <tr><td>One question (Question tab)</td><td>4 to 7 cents</td></tr>
 <tr><td>A question using the GWAS Catalog</td><td>1 to 3 cents more</td></tr>
 <tr><td>Each figure shown to Claude</td><td>0.1 to 0.3 cent</td></tr>
+<tr><td>A 5-question quiz on 3 sections (questions + grading)</td><td>about 10 cents</td></tr>
 <tr><td>Chapter summary (first time)</td><td>about 20 cents</td></tr>
 <tr><td>Reading a saved summary again</td><td>free</td></tr>
 <tr><td>Compare searches, with translation</td><td>under one cent</td></tr>

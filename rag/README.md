@@ -55,6 +55,14 @@ sens, 🟠 seulement par les mots-clés. Claude n'écrit pas de réponse ; seule
 (ex. 1-12 à 1-14), avec les figures citées sous le paragraphe qui les cite. Le texte copié n'a pas de
 numéros de page : on choisit donc des sections. Gratuit, sans appel à Claude.
 
+**Quiz.** L'onglet « Quiz » sert à réviser comme un étudiant : on choisit un chapitre du livre choisi et
+une plage de sections (comme dans Lire), puis le nombre de questions. Claude reçoit le texte de ces
+sections, les légendes des figures qu'elles citent et quelques images (réglage « images »), et pose des
+questions de compréhension, parfois sur une figure (affichée au-dessus de la zone de réponse). On répond,
+puis « Corriger mes réponses » : Claude note chaque réponse (✅ 🟡 ❌), donne la bonne réponse en citant
+la section ou la figure, un score et des conseils de révision. Deux appels à Claude (questions, puis
+correction) ; le coût estimé est affiché avant. Avec Alberts seul, rien de Janeway n'est envoyé.
+
 **Résumé de chapitre.** La recherche ne retrouve que quelques passages : elle ne suffit pas pour résumer
 un chapitre entier. L'onglet « Chapter summary » envoie donc le chapitre complet (texte et légendes,
 sans les images, environ 34 000 tokens pour le chapitre 16) à Claude. Le coût estimé (environ 20 centimes
