@@ -176,6 +176,9 @@ TEXTES = {
         "notes_images": "Joindre des images (capture, schéma, photo…)",
         "notes_images_aide": "Les images choisies sont jointes à la note quand vous cliquez sur « Enregistrer la note ».",
         "notes_retirer": "Retirer cette image",
+        "notes_captures": "Ou choisir parmi mes dernières captures d'écran ({d})",
+        "notes_captures_aide": "Les {n} images les plus récentes de ce dossier du PC, sans passer par la fenêtre "
+                               "du navigateur. Visible seulement depuis le PC lui-même ou le réseau local.",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -413,6 +416,9 @@ TEXTES = {
         "notes_images": "Attach images (screenshot, drawing, photo…)",
         "notes_images_aide": "The chosen images are attached to the note when you click \"Save note\".",
         "notes_retirer": "Remove this image",
+        "notes_captures": "Or pick from my latest screenshots ({d})",
+        "notes_captures_aide": "The {n} most recent images in this folder of the PC, without the browser's file "
+                               "window. Only shown from the PC itself or the local network.",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -1236,8 +1242,9 @@ def dossier_images_notes() -> Path:
 
 
 def enregistrer_image_note(fichier) -> str:
-    """Copie une image envoyée dans .notes/images/ (nom = empreinte du contenu) et renvoie ce nom."""
-    donnees = fichier.getvalue()
+    """Copie une image (envoyée par le navigateur, ou chemin d'un fichier du PC) dans .notes/images/
+    (nom = empreinte du contenu) et renvoie ce nom."""
+    donnees = fichier.read_bytes() if isinstance(fichier, Path) else fichier.getvalue()
     ext = Path(fichier.name).suffix.lower() or ".png"
     nom = hashlib.sha1(donnees).hexdigest()[:16] + ext
     d = dossier_images_notes()
@@ -1245,6 +1252,35 @@ def enregistrer_image_note(fichier) -> str:
     if not (d / nom).exists():
         (d / nom).write_bytes(donnees)
     return nom
+
+
+# Dossier des captures d'écran du PC où tourne l'appli (réglable par RAG_CAPTURES).
+DOSSIERS_CAPTURES = [os.environ.get("RAG_CAPTURES", ""), "~/Pictures/Screenshots", "~/Images/Captures d’écran",
+                     "~/Images/Captures d'écran", "~/Pictures"]
+
+
+def dossier_captures() -> Path | None:
+    for d in DOSSIERS_CAPTURES:
+        if d and Path(d).expanduser().is_dir():
+            return Path(d).expanduser()
+    return None
+
+
+def acces_local() -> bool:
+    """Vrai si la page est ouverte depuis le PC lui-même ou le réseau local (pas par l'adresse publique) :
+    la liste des captures d'écran n'est alors pas montrée aux collègues."""
+    hote = (st.context.headers.get("Host") or "").split(":")[0]
+    ip = st.context.ip_address or ""
+    prive = lambda x: x in ("localhost", "127.0.0.1", "::1") or x.startswith(("192.168.", "10."))  # noqa: E731
+    return prive(hote) and (not ip or prive(ip))
+
+
+def dernieres_captures(n: int = 12) -> list[Path]:
+    d = dossier_captures()
+    if d is None:
+        return []
+    images = [f for f in d.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp")]
+    return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
 def images_de(note: dict | None) -> list[Path]:
@@ -1415,10 +1451,21 @@ with tab_l:
                 cle_envoi = f"envoi_{cle_zone}_{st.session_state.get(f'nb_{cle_zone}', 0)}"
                 envoyees = st.file_uploader(T["notes_images"], type=["png", "jpg", "jpeg", "gif", "webp"],
                                             accept_multiple_files=True, key=cle_envoi, help=T["notes_images_aide"])
+                # Sans la fenêtre de choix du navigateur (qui ne s'ouvre pas toujours sous Linux) :
+                # les dernières captures d'écran du PC, lues directement sur le disque.
+                captures = dernieres_captures() if acces_local() else []
+                choisies_c = []
+                if captures:
+                    choisies_c = st.multiselect(
+                        T["notes_captures"].format(d=dossier_captures()), captures, key=f"capt_{cle_envoi}",
+                        format_func=lambda f: f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}",
+                        help=T["notes_captures_aide"].format(n=len(captures)))
+                    for f in choisies_c:
+                        afficher_image(f, min(400, Image.open(f).width))
                 c1, c2 = st.columns([1, 3])
                 if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                     texte_n = st.session_state[cle_zone]
-                    images_n = (note or {}).get("images", []) + [enregistrer_image_note(f) for f in envoyees or []]
+                    images_n = (note or {}).get("images", []) + [enregistrer_image_note(f) for f in list(envoyees or []) + choisies_c]
                     enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n, images_n)
                     st.session_state[f"nb_{cle_zone}"] = st.session_state.get(f"nb_{cle_zone}", 0) + 1
                     st.session_state[f"ok_{cle_zone}"] = bool(texte_n.strip() or images_n)
