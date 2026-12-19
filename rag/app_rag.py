@@ -562,8 +562,9 @@ def references_de(racine: str) -> dict:
 
 
 @st.cache_resource(show_spinner=False)
-def glossaire_du(dossier: str) -> Index | None:
-    entrees = charger_glossaire(dossier)
+def glossaire_du(dossiers: tuple) -> Index | None:
+    """dossiers : couples (dossier du glossaire, sigle du livre ; "" pour Janeway)."""
+    entrees = [m for d, sigle in dossiers for m in charger_glossaire(d, sigle)]
     return Index(entrees) if entrees else None
 
 
@@ -586,10 +587,13 @@ with st.sidebar:
                    if (avec_janeway and not c.livre) or (c.livre and c.sigle in sigles_choisis)}
     choisis = st.multiselect(T["chapitres"], list(disponibles), default=list(disponibles),
                              format_func=nom_chapitre, key=f"chapitres_{choix_livre}")
-    # Le glossaire est celui de Janeway : proposé seulement si Janeway est choisi.
-    d_glossaire = dossier_glossaire(dossier)
-    index_glossaire = glossaire_du(str(d_glossaire)) if d_glossaire else None
-    avec_glossaire = avec_janeway and bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
+    # Chaque livre a son glossaire (sous-dossier glossaire/) : seulement ceux des livres choisis
+    # (avec Alberts seul, aucune définition de Janeway).
+    d_glossaires = tuple((str(d), s) for d, s in
+                         ([(dossier_glossaire(dossier), "")] if avec_janeway else [])
+                         + [(dossier_glossaire(livres[s].dossier), s) for s in sigles_choisis] if d)
+    index_glossaire = glossaire_du(d_glossaires) if d_glossaires else None
+    avec_glossaire = bool(index_glossaire) and st.checkbox(T["inclure_glossaire"], value=True)
     # Outils GWAS (immunologie/génétique) : seulement avec Janeway.
     avec_gwas = avec_janeway and st.checkbox(T["gwas"], value=False, help=T["gwas_aide"])
     if vecteurs_disponibles():
@@ -617,7 +621,7 @@ if avec_vecteurs:
     with st.spinner(T["vecteurs_calcul"]):
         vect = vecteurs_de(index, tuple(sorted(choisis)), dossier)
         if avec_glossaire and not isinstance(vect, str):
-            vect_glossaire = vecteurs_de(index_glossaire, ("glossaire", str(d_glossaire)), dossier)
+            vect_glossaire = vecteurs_de(index_glossaire, ("glossaire",) + tuple(d for d, _ in d_glossaires), dossier)
     erreur = next((v for v in (vect, vect_glossaire) if isinstance(v, str)), None)
     if erreur:
         st.warning(T["vecteurs_erreur"].format(e=erreur))
@@ -661,9 +665,12 @@ def texte_cout(usage: dict) -> str:
 
 # Les onglets propres à l'immunologie (glossaire de Janeway, cellules immunitaires, SMR, guide)
 # n'apparaissent que si Janeway est choisi.
+# Le glossaire est celui du livre choisi : son onglet apparaît aussi pour un autre livre qui en a un.
 noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_comparer"], T["onglet_resume"]]
+if avec_janeway or index_glossaire:
+    noms_onglets.append(T["onglet_glossaire"])
 if avec_janeway:
-    noms_onglets += [T["onglet_glossaire"], T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
+    noms_onglets += [T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
 onglets = list(st.tabs(noms_onglets)) + [None] * 4
 tab_q, tab_l, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:8]
 
@@ -958,9 +965,12 @@ if tab_g is not None:
                 entrees = ([m for m in entrees if filtre in m.section.lower()]
                            + [m for m in entrees if filtre not in m.section.lower() and filtre in m.texte.lower()])
             st.caption(T["nb_termes"].format(n=min(len(entrees), 100), total=len(index_glossaire.morceaux)))
+            deux_livres = len({m.livre for m in index_glossaire.morceaux}) > 1
             for m in entrees[:100]:
                 definition = m.texte[len(m.section):].strip()
-                st.markdown(f"**{m.section}** {definition}")
+                # Avec les deux livres, on précise d'où vient la définition.
+                origine = f" *({m.livre or titre.split(',')[0]})*" if deux_livres else ""
+                st.markdown(f"**{m.section}**{origine} {definition}")
 
 with tab_q:
     question = st.text_input(T["question"], placeholder=exemple, key="question")

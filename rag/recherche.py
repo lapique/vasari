@@ -311,31 +311,33 @@ def separer_terme(entree: str) -> tuple[str, str]:
     return entree.strip(), ""
 
 
-def charger_glossaire(dossier: str | Path) -> list[Morceau]:
+def charger_glossaire(dossier: str | Path, sigle: str = "") -> list[Morceau]:
     """Le glossaire : rag-glossaire.txt (celui du livre), une entrée par paragraphe (terme puis définition,
-    puis les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »), plus tous les autres fichiers
-    .txt du même dossier (vos propres définitions, ex. mes-definitions.txt), au même format."""
+    puis éventuellement les chapitres entre parenthèses, ex. « (Chapters 9, 11, 16) »), plus tous les autres
+    fichiers .txt du même dossier (vos propres définitions, ex. mes-definitions.txt), au même format.
+    sigle (ex. « MBoC ») : glossaire d'un autre livre, ses identifiants deviennent « MBoC Glossary: … »."""
     d = Path(dossier).expanduser()
     fichiers = sorted(d.glob("*.txt"), key=lambda f: (f.name != "rag-glossaire.txt", f.name))
     morceaux = []
     for fichier in fichiers:
-        morceaux += _entrees_glossaire(fichier.read_text(encoding="utf-8"))
+        morceaux += _entrees_glossaire(fichier.read_text(encoding="utf-8"), sigle)
     return morceaux
 
 
-def _entrees_glossaire(contenu: str) -> list[Morceau]:
+def _entrees_glossaire(contenu: str, sigle: str = "") -> list[Morceau]:
     morceaux = []
     for bloc in re.split(r"\n\s*\n", contenu):
         lignes = [l for l in bloc.strip().splitlines() if l.strip().lower() not in ("glossary", "glossaire")]
         entree = " ".join(" ".join(lignes).split())
-        if not entree or entree.lower() in ("glossary", "glossaire"):
+        # Lignes vides, titre « Glossary », lettres de l'alphabet (« A », « B »…) : pas des entrées.
+        if not entree or entree.lower() in ("glossary", "glossaire") or len(entree) <= 2:
             continue
         terme, definition = separer_terme(entree)
         m = RE_CHAPITRES_GLOSSAIRE.search(definition)
         chapitres = m.group(0).strip("() ") if m else ""
         morceaux.append(Morceau(
-            id=f"Glossary: {terme}", type="glossaire", chapitre=chapitres, section=terme,
-            texte=entree, figures_citees=_figures_citees(entree),
+            id=f"{sigle} Glossary: {terme}".strip(), type="glossaire", chapitre=chapitres, section=terme,
+            texte=entree, figures_citees=_figures_citees(entree), livre=sigle,
         ))
     return morceaux
 
