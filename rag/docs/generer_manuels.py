@@ -195,11 +195,15 @@ Google (clic droit dans le navigateur, « Traduire en français ») est gratuite
 vocabulaire scientifique.</p>
 <p>Sous chaque section, <b>📝 Mes notes</b> <em class="ui">(My notes)</em> ouvre une zone de texte pour écrire
 votre note sur cette section, puis <b>Enregistrer la note</b>. La note est enregistrée sur le PC de Francis et
-réapparaît sous la section à chaque lecture. Pour la supprimer, videz le texte et enregistrez. Gratuit.
+réapparaît sous la section à chaque lecture. <b>Joindre des images</b> ajoute des images à la note (capture,
+schéma, photo : PNG, JPG, GIF ou WEBP) ; elles sont jointes au clic sur <b>Enregistrer la note</b> et s’affichent
+sous le texte. <b>Retirer cette image</b> en enlève une. Pour supprimer la note, videz le texte, retirez les
+images et enregistrez. Gratuit.
 Attention : les notes sont communes à tous ceux qui utilisent l’appli.</p>
 <p><b>Notes</b> rassemble toutes les notes du livre choisi, dans l’ordre du livre. La case
 <b>Chercher dans les notes</b> garde celles qui contiennent les mots tapés (dans la note ou le titre de la
-section, accents ignorés). <b>Télécharger ces notes (.md)</b> les enregistre dans un fichier texte.</p>
+section, accents ignorés), avec leurs images. <b>Télécharger ces notes</b> les enregistre dans un fichier texte
+(.md), ou dans un .zip avec un dossier images/ si des notes ont des images.</p>
 <p><b>Quiz</b> sert à réviser : choisissez un chapitre, une plage de sections et le nombre de questions, puis
 <b>Poser les questions</b>. Claude pose des questions de compréhension tirées de ces sections, parfois sur une
 figure. Répondez dans les zones de texte, puis <b>Corriger mes réponses</b> : chaque réponse est notée
@@ -357,11 +361,14 @@ free. Translation buttons only appear when the interface is in French (<b>Tradui
 translates the section into French (text and figure legends), for about 2 to 5 cents per section, and the
 translation is saved so that reading it again is free for everyone.</p>
 <p>Under each section, <b>📝 My notes</b> opens a text box to write your note on that section, then
-<b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time. To delete it,
-clear the text and save. Free. Note that notes are shared by everyone who uses the app.</p>
+<b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time.
+<b>Attach images</b> adds images to the note (screenshot, drawing, photo: PNG, JPG, GIF or WEBP); they are attached
+when you click <b>Save note</b> and show under the text. <b>Remove this image</b> takes one away. To delete the
+note, clear the text, remove the images and save. Free. Note that notes are shared by everyone who uses the app.</p>
 <p><b>Notes</b> gathers all the notes for the chosen book, in book order. <b>Search notes</b> keeps those
-containing the words you type (in the note or the section title, accents ignored). <b>Download these notes
-(.md)</b> saves them to a text file.</p>
+containing the words you type (in the note or the section title, accents ignored), with their images.
+<b>Download these notes</b> saves them to a text file (.md), or to a .zip with an images/ folder if some notes
+have images.</p>
 <p><b>Quiz</b> is for revising: pick a chapter, a range of sections and the number of questions, then
 <b>Ask me questions</b>. Claude asks comprehension questions drawn from those sections, sometimes about a
 figure. Type your answers, then <b>Grade my answers</b>: each answer is marked (✅ 🟡 ❌), with the right

@@ -8,12 +8,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import html
+import io
 import json
 import os
 import re
 import sys
 import time
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import anthropic
@@ -170,6 +172,10 @@ TEXTES = {
         "notes_nb": "{n} note(s) sur {total}.",
         "notes_le": "modifiée le {date}",
         "notes_telecharger": "Télécharger ces notes (.md)",
+        "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
+        "notes_images": "Joindre des images (capture, schéma, photo…)",
+        "notes_images_aide": "Les images choisies sont jointes à la note quand vous cliquez sur « Enregistrer la note ».",
+        "notes_retirer": "Retirer cette image",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -403,6 +409,10 @@ TEXTES = {
         "notes_nb": "{n} note(s) out of {total}.",
         "notes_le": "edited on {date}",
         "notes_telecharger": "Download these notes (.md)",
+        "notes_telecharger_zip": "Download these notes with their images (.zip)",
+        "notes_images": "Attach images (screenshot, drawing, photo…)",
+        "notes_images_aide": "The chosen images are attached to the note when you click \"Save note\".",
+        "notes_retirer": "Remove this image",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -1221,14 +1231,39 @@ def lire_notes() -> dict:
         return {}
 
 
-def enregistrer_note(ch, sec: str, ordre: int, texte: str) -> None:
-    """Enregistre (ou supprime, si le texte est vide) la note d'une section.
-    Relit le fichier juste avant d'écrire, pour ne pas effacer une note écrite entre-temps."""
+def dossier_images_notes() -> Path:
+    return fichier_notes().parent / "images"
+
+
+def enregistrer_image_note(fichier) -> str:
+    """Copie une image envoyée dans .notes/images/ (nom = empreinte du contenu) et renvoie ce nom."""
+    donnees = fichier.getvalue()
+    ext = Path(fichier.name).suffix.lower() or ".png"
+    nom = hashlib.sha1(donnees).hexdigest()[:16] + ext
+    d = dossier_images_notes()
+    d.mkdir(parents=True, exist_ok=True)
+    if not (d / nom).exists():
+        (d / nom).write_bytes(donnees)
+    return nom
+
+
+def images_de(note: dict | None) -> list[Path]:
+    """Les images d'une note qui existent encore sur le disque."""
+    d = dossier_images_notes()
+    return [d / nom for nom in (note or {}).get("images", []) if (d / nom).exists()]
+
+
+def enregistrer_note(ch, sec: str, ordre: int, texte: str, images: list[str] | None = None) -> None:
+    """Enregistre (ou supprime, si la note n'a ni texte ni image) la note d'une section.
+    Relit le fichier juste avant d'écrire, pour ne pas effacer une note écrite entre-temps.
+    Les fichiers image restent dans .notes/images/ (une même image peut servir à plusieurs notes)."""
     tout = lire_notes()
     cle_n = f"{ch.cle}|{sec}"
-    if texte.strip():
+    images = list(dict.fromkeys(images or []))
+    if texte.strip() or images:
         tout[cle_n] = {"chapitre": ch.cle, "sigle": ch.sigle, "numero": ch.numero, "section": sec,
-                       "ordre": ordre, "texte": texte.strip(), "date": time.strftime("%d/%m/%Y %H:%M")}
+                       "ordre": ordre, "texte": texte.strip(), "images": images,
+                       "date": time.strftime("%d/%m/%Y %H:%M")}
     else:
         tout.pop(cle_n, None)
     f = fichier_notes()
@@ -1369,12 +1404,28 @@ with tab_l:
                 st.session_state[cle_zone] = note["texte"] if note else ""
             with st.expander(T["notes_zone"] + (" ✏️" if note else ""), expanded=bool(note)):
                 st.text_area(T["notes_label"], key=cle_zone, height=120, label_visibility="collapsed")
+                # Images déjà jointes, chacune avec un bouton pour la retirer.
+                for image in images_de(note):
+                    afficher_image(image, min(700, Image.open(image).width))
+                    if st.button(T["notes_retirer"], key=f"ret_{cle_zone}_{image.name}", icon="🗑️"):
+                        enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
+                                         [n for n in note.get("images", []) if n != image.name])
+                        st.rerun()
+                # Le compteur change la clé du champ d'envoi : il se vide après l'enregistrement.
+                cle_envoi = f"envoi_{cle_zone}_{st.session_state.get(f'nb_{cle_zone}', 0)}"
+                envoyees = st.file_uploader(T["notes_images"], type=["png", "jpg", "jpeg", "gif", "webp"],
+                                            accept_multiple_files=True, key=cle_envoi, help=T["notes_images_aide"])
                 c1, c2 = st.columns([1, 3])
                 if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                     texte_n = st.session_state[cle_zone]
-                    enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n)
-                    notes_l = lire_notes()
-                    c2.success(T["notes_enregistree"] if texte_n.strip() else T["notes_supprimee"])
+                    images_n = (note or {}).get("images", []) + [enregistrer_image_note(f) for f in envoyees or []]
+                    enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n, images_n)
+                    st.session_state[f"nb_{cle_zone}"] = st.session_state.get(f"nb_{cle_zone}", 0) + 1
+                    st.session_state[f"ok_{cle_zone}"] = bool(texte_n.strip() or images_n)
+                    st.rerun()      # réaffiche la note avec ses nouvelles images, champ d'envoi vidé
+                if f"ok_{cle_zone}" in st.session_state:
+                    ok = st.session_state.pop(f"ok_{cle_zone}")
+                    c2.success(T["notes_enregistree"] if ok else T["notes_supprimee"])
                 elif note:
                     c2.caption(T["notes_le"].format(date=note["date"]) + " · " + T["notes_aide"])
 
@@ -1394,15 +1445,28 @@ with tab_notes:
         trouvees = [n for n in toutes if all(w in sans_accents(n["texte"] + " " + n["section"]) for w in mots)]
         trouvees.sort(key=lambda n: (n.get("sigle", ""), n.get("numero", 0), n.get("ordre", 0)))
         st.caption(T["notes_nb"].format(n=len(trouvees), total=len(toutes)))
-        export = []
+        export, images_export = [], []
         for n in trouvees:
             entete = f"{nom_chapitre(n['chapitre'])} · {n['section']}"
             with st.container(border=True):
                 st.markdown(f"**{entete}**")
                 st.caption(T["notes_le"].format(date=n["date"]))
                 st.markdown(n["texte"])
-            export.append(f"## {entete}\n\n_{T['notes_le'].format(date=n['date'])}_\n\n{n['texte']}\n")
-        if trouvees:
+                for image in images_de(n):
+                    afficher_image(image, min(700, Image.open(image).width))
+            lignes_images = "".join(f"\n![](images/{i.name})\n" for i in images_de(n))
+            export.append(f"## {entete}\n\n_{T['notes_le'].format(date=n['date'])}_\n\n{n['texte']}\n{lignes_images}")
+            images_export.extend(images_de(n))
+        if trouvees and images_export:
+            # Avec des images : un .zip qui contient mes-notes.md et le dossier images/.
+            tampon = io.BytesIO()
+            with zipfile.ZipFile(tampon, "w") as z:
+                z.writestr("mes-notes.md", "\n".join(export))
+                for image in dict.fromkeys(images_export):
+                    z.write(image, f"images/{image.name}")
+            st.download_button(T["notes_telecharger_zip"], tampon.getvalue(), file_name="mes-notes.zip",
+                               mime="application/zip", on_click="ignore", icon="📝")
+        elif trouvees:
             st.download_button(T["notes_telecharger"], "\n".join(export).encode("utf-8"),
                                file_name="mes-notes.md", mime="text/markdown", on_click="ignore", icon="📝")
 
