@@ -195,14 +195,10 @@ Google (clic droit dans le navigateur, « Traduire en français ») est gratuite
 vocabulaire scientifique.</p>
 <p>Sous chaque section, <b>📝 Mes notes</b> <em class="ui">(My notes)</em> ouvre une zone de texte pour écrire
 votre note sur cette section, puis <b>Enregistrer la note</b>. La note est enregistrée sur le PC de Francis et
-réapparaît sous la section à chaque lecture. <b>Joindre des images</b> ajoute des images à la note (capture,
-schéma, photo : PNG, JPG, GIF ou WEBP) ; elles sont jointes au clic sur <b>Enregistrer la note</b> et s’affichent
-sous le texte. Le plus simple : copiez une capture d’écran, cliquez dans la zone pointillée <b>📋 Cliquez ici,
-puis Ctrl+V</b> et collez-la ; elle est jointe tout de suite. Si la fenêtre de choix de fichier ne s’ouvre pas,
-faites aussi glisser l’image sur la zone d’envoi, ou
-choisissez-la dans <b>Ou choisir parmi mes dernières captures d’écran</b> (sur le PC de Francis ou son réseau local
-seulement). <b>Retirer cette image</b> en enlève une. Pour supprimer la note, videz le texte, retirez les
-images et enregistrez. Gratuit.
+réapparaît sous la section à chaque lecture. Pour y joindre une capture d’écran, choisissez-la dans
+<b>Ajouter une capture d’écran</b> avant d’enregistrer : elle s’affiche sous le texte (liste visible seulement sur
+le PC de Francis ou son réseau local). <b>Retirer cette image</b> en enlève une. Pour supprimer la note, videz le
+texte, retirez les images et enregistrez. Gratuit.
 Attention : les notes sont communes à tous ceux qui utilisent l’appli.</p>
 <p><b>Notes</b> rassemble toutes les notes du livre choisi, dans l’ordre du livre. La case
 <b>Chercher dans les notes</b> garde celles qui contiennent les mots tapés (dans la note ou le titre de la
@@ -365,13 +361,10 @@ free. Translation buttons only appear when the interface is in French (<b>Tradui
 translates the section into French (text and figure legends), for about 2 to 5 cents per section, and the
 translation is saved so that reading it again is free for everyone.</p>
 <p>Under each section, <b>📝 My notes</b> opens a text box to write your note on that section, then
-<b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time.
-<b>Attach images</b> adds images to the note (screenshot, drawing, photo: PNG, JPG, GIF or WEBP); they are attached
-when you click <b>Save note</b> and show under the text. Easiest: copy a screenshot, click the dashed box
-<b>📋 Click here, then Ctrl+V</b> and paste it; it is attached at once. If the file window does not open, drag the image onto
-the box, or pick it in <b>Or pick from my latest screenshots</b> (only on Francis’s PC or local network).
-<b>Remove this image</b> takes one away. To delete the
-note, clear the text, remove the images and save. Free. Note that notes are shared by everyone who uses the app.</p>
+<b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time. To attach a
+screenshot, pick it in <b>Add a screenshot</b> before saving: it shows under the text (list only shown on Francis’s
+PC or local network). <b>Remove this image</b> takes one away. To delete the note, clear the text, remove the
+images and save. Free. Note that notes are shared by everyone who uses the app.</p>
 <p><b>Notes</b> gathers all the notes for the chosen book, in book order. <b>Search notes</b> keeps those
 containing the words you type (in the note or the section title, accents ignored), with their images.
 <b>Download these notes</b> saves them to a text file (.md), or to a .zip with an images/ folder if some notes
