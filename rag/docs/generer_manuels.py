@@ -184,6 +184,15 @@ est actif, après reranker (c’est cette colonne qui sert aux réponses). Une p
 passage : vert, trouvé par les deux méthodes ; bleu, seulement par le sens ; orange, seulement par les mots-clés.
 Claude n’écrit pas de réponse. La case <b>Traduire d’abord en anglais avec Claude</b> coûte moins d’un centime ;
 décochez-la pour une question déjà en anglais. Utile pour comprendre pourquoi une réponse a raté un passage.</p>
+<p><b>Lire</b> <em class="ui">(Read)</em> affiche le texte du livre, en anglais, d’une section à une autre,
+avec les figures. C’est gratuit. Avec l’interface en français, chaque section a un bouton
+<b>Traduire cette section</b> : Claude la traduit en français (texte et légendes de ses figures), avec les termes
+techniques anglais entre parenthèses. Le coût estimé est écrit sur le bouton (2 à 5 centimes pour une section
+ordinaire), le coût réel s’affiche après. La traduction est enregistrée : elle s’affiche ensuite gratuitement,
+pour tout le monde, et le texte anglais reste visible dans <b>Texte original (anglais)</b>. Décochez
+<b>Afficher les traductions enregistrées</b> pour revenir à l’anglais. Pour simplement lire, la traduction de
+Google (clic droit dans le navigateur, « Traduire en français ») est gratuite, mais moins juste sur le
+vocabulaire scientifique.</p>
 <p><b>Quiz</b> sert à réviser : choisissez un chapitre, une plage de sections et le nombre de questions, puis
 <b>Poser les questions</b>. Claude pose des questions de compréhension tirées de ces sections, parfois sur une
 figure. Répondez dans les zones de texte, puis <b>Corriger mes réponses</b> : chaque réponse est notée
@@ -239,6 +248,8 @@ Le coût réel s’affiche après chaque réponse.</p>
 <tr><td>Un quiz de 5 questions sur 3 sections (questions + correction)</td><td>environ 10 centimes</td></tr>
 <tr><td>Résumé d’un chapitre (première fois)</td><td>environ 20 centimes</td></tr>
 <tr><td>Relire un résumé enregistré</td><td>gratuit</td></tr>
+<tr><td>Traduire une section (onglet Lire, première fois)</td><td>2 à 5 centimes</td></tr>
+<tr><td>Lire le livre, relire une traduction enregistrée</td><td>gratuit</td></tr>
 <tr><td>Comparer les recherches, avec traduction</td><td>moins d’un centime</td></tr>
 <tr><td>Glossaire, Cellules immunitaires × traits, Analyses génétiques (SMR)</td><td>gratuit</td></tr>
 </table>
@@ -334,6 +345,10 @@ answers). A coloured dot shows where each passage came from: green, found by bot
 orange, only by keywords. Claude writes no answer. The <b>Translate into English with Claude first</b> checkbox
 costs under one cent; untick it for a question already in English. Useful to understand why an answer missed a
 passage.</p>
+<p><b>Read</b> shows the book’s text, in English, from one section to another, with its figures. It is
+free. Translation buttons only appear when the interface is in French (<b>Traduire cette section</b>): Claude
+translates the section into French (text and figure legends), for about 2 to 5 cents per section, and the
+translation is saved so that reading it again is free for everyone.</p>
 <p><b>Quiz</b> is for revising: pick a chapter, a range of sections and the number of questions, then
 <b>Ask me questions</b>. Claude asks comprehension questions drawn from those sections, sometimes about a
 figure. Type your answers, then <b>Grade my answers</b>: each answer is marked (✅ 🟡 ❌), with the right
@@ -386,6 +401,8 @@ shown after each answer.</p>
 <tr><td>A 5-question quiz on 3 sections (questions + grading)</td><td>about 10 cents</td></tr>
 <tr><td>Chapter summary (first time)</td><td>about 20 cents</td></tr>
 <tr><td>Reading a saved summary again</td><td>free</td></tr>
+<tr><td>Translating a section into French (Read tab, first time)</td><td>2 to 5 cents</td></tr>
+<tr><td>Reading the book, or a saved translation</td><td>free</td></tr>
 <tr><td>Compare searches, with translation</td><td>under one cent</td></tr>
 <tr><td>Glossary, Immune cells × traits, Genetic analyses (SMR)</td><td>free</td></tr>
 </table>

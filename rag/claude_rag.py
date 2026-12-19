@@ -541,3 +541,61 @@ def corriger_quiz(cl: anthropic.Anthropic, extraits: list[Morceau], questions: l
     if final.stop_reason == "refusal":
         yield ("\n\n_(Claude declined to grade these answers.)_" if langue == "English"
                else "\n\n_(Claude a refusé de corriger ces réponses.)_")
+
+
+# ---------------------------------------------------------------------------
+# Traduction d'une section dans l'onglet Lire : seulement ce qu'on demande, enregistrée ensuite.
+
+CONSIGNE_TRADUCTION = """Tu es un traducteur scientifique spécialisé en biologie (immunologie, biologie cellulaire). \
+Tu traduis en français une section de {titre}.
+- Traduis TOUT, fidèlement, paragraphe par paragraphe : ne résume pas, n'ajoute rien, ne commente pas.
+- Garde les noms de gènes, de protéines, de molécules et les sigles tels quels (CD4, MHC class II, IL-7R…), \
+ou leur forme française usuelle quand elle existe (CMH de classe II).
+- À la première apparition d'un terme technique, mets le terme anglais entre parenthèses quand c'est utile \
+(ex. « vaccins conjugués (conjugate vaccines) »).
+- Garde les renvois tels quels : « Fig. 16.7 », « Section 16-7 », numéros, unités.
+Réponds UNIQUEMENT avec les balises reçues, dans le même ordre, chacune avec sa traduction :
+<titre>…</titre>, puis un <p n="…">…</p> par paragraphe, puis un <legende fig="…">…</legende> par légende."""
+
+# Le français est un peu plus long que l'anglais : ~1,3 token écrit par token lu.
+RAPPORT_SORTIE_TRADUCTION = 1.3
+
+
+def estimer_traduction(textes: list[str]) -> tuple[int, int, float]:
+    """Estimation (tokens envoyés, tokens écrits, coût en dollars) de la traduction de ces textes."""
+    mots = sum(len(t.split()) for t in textes)
+    lus = int(mots * TOKENS_PAR_MOT)
+    sortie = int(lus * RAPPORT_SORTIE_TRADUCTION) + 50
+    return lus + 400, sortie, cout(lus + 400, sortie)
+
+
+def traduire_section(cl: anthropic.Anthropic, section: str, paragraphes: list[str], legendes: dict[str, str],
+                     titre: str = TITRE_DEFAUT, usage: dict | None = None) -> dict | None:
+    """Traduit en français le titre, les paragraphes et les légendes d'une section.
+    Renvoie {titre, paragraphes, legendes}, ou None si Claude refuse ou ne renvoie rien d'utilisable.
+    Un paragraphe ou une légende manquant dans la réponse reste en anglais."""
+    contenu = (f"<titre>{section}</titre>\n"
+               + "".join(f'<p n="{i}">{p}</p>\n' for i, p in enumerate(paragraphes, 1))
+               + "".join(f'<legende fig="{f}">{t}</legende>\n' for f, t in legendes.items()))
+    with cl.beta.messages.stream(
+        model=MODELE,
+        max_tokens=32000,
+        betas=BETAS,
+        fallbacks="default",
+        output_config={"effort": "low"},
+        system=CONSIGNE_TRADUCTION.format(titre=titre),
+        messages=[{"role": "user", "content": f"{contenu}\nTraduis cette section en français."}],
+    ) as flux:
+        final = flux.get_final_message()
+    compter(usage, final.usage)
+    if final.stop_reason == "refusal":
+        return None
+    texte = _texte(final)
+    trad_p = {int(n): t.strip() for n, t in re.findall(r'<p n="(\d+)">(.*?)</p>', texte, re.S)}
+    trad_l = {f: t.strip() for f, t in re.findall(r'<legende fig="([^"]+)">(.*?)</legende>', texte, re.S)}
+    if not trad_p:
+        return None
+    m = re.search(r"<titre>(.*?)</titre>", texte, re.S)
+    return {"titre": m.group(1).strip() if m else section,
+            "paragraphes": [trad_p.get(i, p) for i, p in enumerate(paragraphes, 1)],
+            "legendes": {f: trad_l.get(f, t) for f, t in legendes.items()}}

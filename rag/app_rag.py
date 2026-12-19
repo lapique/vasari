@@ -6,6 +6,7 @@ Lancement :  streamlit run rag/app_rag.py
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import json
 import os
@@ -20,7 +21,8 @@ import streamlit.components.v1 as components
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import (TITRE_DEFAUT, client, comparer, corriger_quiz, cout, estimer_cout, figures_a_joindre,  # noqa: E402
+from claude_rag import (TITRE_DEFAUT, client, comparer, corriger_quiz, cout, estimer_cout, estimer_traduction,  # noqa: E402
+                        traduire_section, figures_a_joindre,  # noqa: E402
                         figures_citees, poser_questions, repondre, requete_anglaise, rechercher, resumer_chapitre)
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
 import resultats_smr  # noqa: E402
@@ -137,7 +139,20 @@ TEXTES = {
                         "🟠 = trouvé seulement par les mots-clés.",
         "onglet_resume": "Résumé de chapitre",
         "onglet_lire": "Lire",
-        "lire_intro": "Le texte du livre, section par section, avec les figures. Gratuit : aucun appel à Claude.",
+        "lire_intro": "Le texte du livre (en anglais), section par section, avec les figures. Gratuit, "
+                      "sauf si vous faites traduire une section par Claude.",
+        "trad_intro": "Sous chaque titre de section, **Traduire cette section** la fait traduire en français par "
+                      "Claude (texte et légendes de ses figures). Le coût estimé est écrit sur le bouton. "
+                      "La traduction est enregistrée : la relire ensuite est gratuit, pour tout le monde.",
+        "trad_afficher": "Afficher les traductions enregistrées",
+        "trad_bouton": "Traduire cette section (≈ {cents} centimes)",
+        "trad_tout": "Traduire les {n} sections affichées pas encore traduites (≈ {cents} centimes)",
+        "trad_en_cours": "Claude traduit « {s} »…",
+        "trad_cout": "Traduction faite et enregistrée : {entree} tokens envoyés + {sortie} tokens écrits "
+                     "= **{cout} $** (soit {cents} centimes).",
+        "trad_enregistree": "Traduction enregistrée le {date} (coût d'origine : {cents} centimes). Relecture gratuite.",
+        "trad_original": "Texte original (anglais)",
+        "trad_echec": "Claude n'a pas pu traduire « {s} ». Réessayez plus tard.",
         "lire_chapitre": "Chapitre",
         "lire_sections": "Sections à afficher (de … à …)",
         "onglet_quiz": "Quiz",
@@ -1149,6 +1164,20 @@ def morceaux_du_chapitre(dossier_chap: str, sigle: str) -> list:
     return charger_chapitre(dossier_chap, sigle)
 
 
+def erreur_api(e: Exception) -> None:
+    if isinstance(e, anthropic.AuthenticationError):
+        st.error(T["err_cle"])
+    elif isinstance(e, anthropic.APIConnectionError):
+        st.error(T["err_connexion"])
+    elif isinstance(e, anthropic.APIStatusError):
+        st.error(T["err_api"].format(code=e.status_code, msg=e.message))
+    else:
+        st.error(T["err_sans_cle"])
+
+
+ERREURS_CLAUDE = (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError, TypeError)
+
+
 # Onglet Lire : le texte d'un chapitre, d'une section à une autre, avec les figures citées.
 # Le texte copié n'a pas de numéros de page : on choisit donc des sections (« 1-12 » à « 1-14 »).
 with tab_l:
@@ -1167,13 +1196,97 @@ with tab_l:
             debut = fin = sections_l[0]
         choisies = sections_l[sections_l.index(debut):sections_l.index(fin) + 1]
         legendes_l = {m.figure: m for m in morceaux_l if m.type == "figure"}
+        nombre = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
+
+        # Traduction (interface en français seulement : en anglais, le livre se lit tel quel).
+        # Une section à la fois, à la demande ; enregistrée dans <dossier>/.traductions/ pour être relue gratuitement.
+        # Le texte envoyé : les paragraphes de la section et les légendes des figures qu'elle cite.
+        avec_traduction = langue == "Français"
+        fichier_trad = (Path(dossier).expanduser() / ".traductions"
+                        / f"{ch_l.sigle + '-' if ch_l.sigle else ''}chapitre{ch_l.numero}-fr.json")
+        traductions = (json.loads(fichier_trad.read_text(encoding="utf-8"))
+                       if avec_traduction and fichier_trad.exists() else {})
+        titre_l = ch_l.livre.titre if ch_l.livre else titre
+
+        def a_traduire(sec: str) -> tuple[list[str], dict[str, str], str]:
+            """Paragraphes et légendes de la section, et une empreinte du texte (pour savoir si
+            une traduction enregistrée correspond encore au texte, après une mise à jour des données)."""
+            ms = [m for m in morceaux_l if m.type == "texte" and m.section == sec]
+            paragraphes = [p for m in ms for p in m.texte.split("\n\n")]
+            figs = dict.fromkeys(f for m in ms for f in m.figures_citees if f in legendes_l)
+            legendes = {f: legendes_l[f].texte for f in figs}
+            empreinte = hashlib.sha1(json.dumps([sec, paragraphes, legendes]).encode()).hexdigest()
+            return paragraphes, legendes, empreinte
+
+        def traduction_de(sec: str) -> dict | None:
+            t = traductions.get(sec)
+            return t if t and t.get("empreinte") == a_traduire(sec)[2] else None
+
+        def traduire(sec: str) -> dict | None:
+            """Appelle Claude, enregistre la traduction et renvoie-la (None en cas d'échec)."""
+            paragraphes, legendes, empreinte = a_traduire(sec)
+            usage_t: dict = {}
+            try:
+                with st.spinner(T["trad_en_cours"].format(s=sec)):
+                    t = traduire_section(client(cle or None), sec, paragraphes, legendes, titre_l, usage_t)
+            except ERREURS_CLAUDE as e:
+                erreur_api(e)
+                return None
+            reel = cout(usage_t.get("entree", 0), usage_t.get("sortie", 0))
+            if t is None:
+                st.warning(T["trad_echec"].format(s=sec))
+                return None
+            t.update(empreinte=empreinte, entree=usage_t.get("entree", 0), sortie=usage_t.get("sortie", 0),
+                     cout=reel, date=time.strftime("%d/%m/%Y %H:%M"))
+            # Relire le fichier juste avant d'écrire : quelqu'un d'autre a pu traduire une autre section entre-temps.
+            tout = json.loads(fichier_trad.read_text(encoding="utf-8")) if fichier_trad.exists() else {}
+            tout[sec] = t
+            fichier_trad.parent.mkdir(parents=True, exist_ok=True)
+            fichier_trad.write_text(json.dumps(tout, ensure_ascii=False, indent=1), encoding="utf-8")
+            traductions[sec] = t
+            d, c = montant(reel, 3)
+            st.success(T["trad_cout"].format(entree=nombre(t["entree"]), sortie=nombre(t["sortie"]), cout=d, cents=c))
+            return t
+
+        def estimation(secs: list[str]) -> str:
+            textes = [x for sec in secs for p, l, _ in [a_traduire(sec)] for x in p + list(l.values())]
+            return montant(estimer_traduction(textes)[2])[1]
+
+        montrer_trad = False
+        if avec_traduction:
+            st.caption(T["trad_intro"])
+            montrer_trad = st.checkbox(T["trad_afficher"], value=True, key="lire_trad")
+            manquantes = [sec for sec in choisies if traduction_de(sec) is None]
+            if len(manquantes) > 1 and st.button(T["trad_tout"].format(n=len(manquantes), cents=estimation(manquantes)),
+                                                 key=f"trad_tout_{chap_l}"):
+                for sec in manquantes:
+                    if traduire(sec) is None:
+                        break
+                montrer_trad = True
+
+        # Légendes traduites de tout le chapitre : une figure s'affiche sous la première section qui la cite.
+        legendes_fr = {f: t for sec in choisies if montrer_trad and traduction_de(sec)
+                       for f, t in traduction_de(sec)["legendes"].items()}
+        echapper = lambda x: re.sub(r"([$*_~`#<>\\])", r"\\\1", x)  # noqa: E731
         montrees: set = set()
         for sec in choisies:
-            st.markdown(f"### {sec}")
-            for m in (m for m in morceaux_l if m.type == "texte" and m.section == sec):
-                for paragraphe in m.texte.split("\n\n"):
+            trad = traduction_de(sec) if montrer_trad else None
+            if avec_traduction and traduction_de(sec) is None and st.button(
+                    T["trad_bouton"].format(cents=estimation([sec])), key=f"trad_{chap_l}_{sec}"):
+                trad = traduire(sec)        # affichée tout de suite, même si la case est décochée
+            if trad:
+                legendes_fr.update(trad["legendes"])
+            st.markdown(f"### {echapper(trad['titre']) if trad else sec}")
+            ms = [m for m in morceaux_l if m.type == "texte" and m.section == sec]
+            if trad:
+                st.caption(T["trad_enregistree"].format(date=trad["date"], cents=montant(trad["cout"])[1]))
+            i = 0
+            for m in ms:
+                paragraphes = m.texte.split("\n\n")
+                for paragraphe in paragraphes:
                     # Échapper les caractères que Markdown interpréterait ($ = formule, * et _ = italique…).
-                    st.markdown(re.sub(r"([$*_~`#<>\\])", r"\\\1", paragraphe))
+                    st.markdown(echapper(trad["paragraphes"][i] if trad else paragraphe))
+                    i += 1
                 # Les figures citées dans ce passage, la première fois seulement.
                 for fig in m.figures_citees:
                     f = legendes_l.get(fig)
@@ -1182,7 +1295,12 @@ with tab_l:
                     montrees.add(fig)
                     for image in f.images:
                         afficher_image(image, max(150, Image.open(image).width * taille // 100))
-                    st.caption(f.texte)
+                    st.caption(legendes_fr.get(fig, f.texte))
+            if trad:
+                with st.expander(T["trad_original"]):
+                    for m in ms:
+                        for paragraphe in m.texte.split("\n\n"):
+                            st.markdown(echapper(paragraphe))
 
 
 # Onglet Quiz : réviser comme un étudiant. Claude pose des questions sur les sections choisies
@@ -1223,16 +1341,6 @@ with tab_quiz:
         if quiz and quiz["cle"] != cle_quiz:
             quiz = None          # autre chapitre, autres sections ou autre langue : on repart de zéro
 
-        def erreur_api(e: Exception) -> None:
-            if isinstance(e, anthropic.AuthenticationError):
-                st.error(T["err_cle"])
-            elif isinstance(e, anthropic.APIConnectionError):
-                st.error(T["err_connexion"])
-            elif isinstance(e, anthropic.APIStatusError):
-                st.error(T["err_api"].format(code=e.status_code, msg=e.message))
-            else:
-                st.error(T["err_sans_cle"])
-
         if st.button(T["quiz_nouveau"] if quiz else T["quiz_generer"], type="secondary" if quiz else "primary",
                      key="quiz_generer"):
             usage_z: dict = {}
@@ -1240,8 +1348,7 @@ with tab_quiz:
                 with st.spinner(T["quiz_en_cours"]):
                     questions = poser_questions(client(cle or None), extraits_z, nb_q, langue, titre_z,
                                                 sigle_z, nb_images, usage_z)
-            except (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError,
-                    TypeError) as e:
+            except ERREURS_CLAUDE as e:
                 erreur_api(e)
                 st.stop()
             if not questions:
@@ -1280,8 +1387,7 @@ with tab_quiz:
                     st.subheader(T["quiz_correction"])
                     correction = st.write_stream(corriger_quiz(client(cle or None), extraits_z, quiz["questions"],
                                                                reponses, langue, titre_z, sigle_z, quiz["usage"]))
-                except (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError,
-                        TypeError) as e:
+                except ERREURS_CLAUDE as e:
                     erreur_api(e)
                     st.stop()
                 quiz["correction"] = correction
