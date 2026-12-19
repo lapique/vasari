@@ -197,7 +197,9 @@ vocabulaire scientifique.</p>
 votre note sur cette section, puis <b>Enregistrer la note</b>. La note est enregistrée sur le PC de Francis et
 réapparaît sous la section à chaque lecture. <b>Joindre des images</b> ajoute des images à la note (capture,
 schéma, photo : PNG, JPG, GIF ou WEBP) ; elles sont jointes au clic sur <b>Enregistrer la note</b> et s’affichent
-sous le texte. Si la fenêtre de choix de fichier ne s’ouvre pas, faites glisser l’image sur la zone, ou
+sous le texte. Le plus simple : copiez une capture d’écran, cliquez dans la zone pointillée <b>📋 Cliquez ici,
+puis Ctrl+V</b> et collez-la ; elle est jointe tout de suite. Si la fenêtre de choix de fichier ne s’ouvre pas,
+faites aussi glisser l’image sur la zone d’envoi, ou
 choisissez-la dans <b>Ou choisir parmi mes dernières captures d’écran</b> (sur le PC de Francis ou son réseau local
 seulement). <b>Retirer cette image</b> en enlève une. Pour supprimer la note, videz le texte, retirez les
 images et enregistrez. Gratuit.
@@ -365,7 +367,8 @@ translation is saved so that reading it again is free for everyone.</p>
 <p>Under each section, <b>📝 My notes</b> opens a text box to write your note on that section, then
 <b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time.
 <b>Attach images</b> adds images to the note (screenshot, drawing, photo: PNG, JPG, GIF or WEBP); they are attached
-when you click <b>Save note</b> and show under the text. If the file window does not open, drag the image onto
+when you click <b>Save note</b> and show under the text. Easiest: copy a screenshot, click the dashed box
+<b>📋 Click here, then Ctrl+V</b> and paste it; it is attached at once. If the file window does not open, drag the image onto
 the box, or pick it in <b>Or pick from my latest screenshots</b> (only on Francis’s PC or local network).
 <b>Remove this image</b> takes one away. To delete the
 note, clear the text, remove the images and save. Free. Note that notes are shared by everyone who uses the app.</p>
