@@ -123,7 +123,7 @@ navigateur et entrez le mot de passe que Francis vous a transmis.</li>
 donne les noms français, suivis des noms anglais entre parenthèses.</li>
 <li>Vous pouvez poser vos questions en anglais ou en français. La langue de la réponse suit le choix
 Language / Langue (anglais par défaut), quelle que soit la langue de la question.</li>
-<li>En plus de ce manuel, la page a huit onglets : <b>Question</b>, <b>Lire</b>, <b>Quiz</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
+<li>En plus de ce manuel, la page a neuf onglets : <b>Question</b>, <b>Lire</b>, <b>Quiz</b>, <b>Notes</b>, <b>Comparer les recherches</b>, <b>Résumé de chapitre</b>,
 <b>Glossaire</b>, <b>Cellules immunitaires × traits</b> et <b>Analyses génétiques (SMR)</b>. La plupart du temps,
 seul l’onglet <b>Question</b> vous servira. Le dernier onglet, <b>📘 Manuel</b>, affiche ce manuel ; le bouton
 <b>Manuel d’utilisation (PDF)</b>, en haut de la barre de gauche, le télécharge.</li>
@@ -193,6 +193,13 @@ pour tout le monde, et le texte anglais reste visible dans <b>Texte original (an
 <b>Afficher les traductions enregistrées</b> pour revenir à l’anglais. Pour simplement lire, la traduction de
 Google (clic droit dans le navigateur, « Traduire en français ») est gratuite, mais moins juste sur le
 vocabulaire scientifique.</p>
+<p>Sous chaque section, <b>📝 Mes notes</b> <em class="ui">(My notes)</em> ouvre une zone de texte pour écrire
+votre note sur cette section, puis <b>Enregistrer la note</b>. La note est enregistrée sur le PC de Francis et
+réapparaît sous la section à chaque lecture. Pour la supprimer, videz le texte et enregistrez. Gratuit.
+Attention : les notes sont communes à tous ceux qui utilisent l’appli.</p>
+<p><b>Notes</b> rassemble toutes les notes du livre choisi, dans l’ordre du livre. La case
+<b>Chercher dans les notes</b> garde celles qui contiennent les mots tapés (dans la note ou le titre de la
+section, accents ignorés). <b>Télécharger ces notes (.md)</b> les enregistre dans un fichier texte.</p>
 <p><b>Quiz</b> sert à réviser : choisissez un chapitre, une plage de sections et le nombre de questions, puis
 <b>Poser les questions</b>. Claude pose des questions de compréhension tirées de ces sections, parfois sur une
 figure. Répondez dans les zones de texte, puis <b>Corriger mes réponses</b> : chaque réponse est notée
@@ -249,7 +256,7 @@ Le coût réel s’affiche après chaque réponse.</p>
 <tr><td>Résumé d’un chapitre (première fois)</td><td>environ 20 centimes</td></tr>
 <tr><td>Relire un résumé enregistré</td><td>gratuit</td></tr>
 <tr><td>Traduire une section (onglet Lire, première fois)</td><td>2 à 5 centimes</td></tr>
-<tr><td>Lire le livre, relire une traduction enregistrée</td><td>gratuit</td></tr>
+<tr><td>Lire le livre, relire une traduction enregistrée, écrire des notes</td><td>gratuit</td></tr>
 <tr><td>Comparer les recherches, avec traduction</td><td>moins d’un centime</td></tr>
 <tr><td>Glossaire, Cellules immunitaires × traits, Analyses génétiques (SMR)</td><td>gratuit</td></tr>
 </table>
@@ -289,7 +296,7 @@ and enter the password Francis gave you.</li>
 French.</li>
 <li>You can ask in English or French. The answer’s language follows the Language / Langue choice (English by
 default), whatever the language of the question.</li>
-<li>Besides this guide, the page has eight tabs: <b>Question</b>, <b>Read</b>, <b>Quiz</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
+<li>Besides this guide, the page has nine tabs: <b>Question</b>, <b>Read</b>, <b>Quiz</b>, <b>Notes</b>, <b>Compare searches</b>, <b>Chapter summary</b>, <b>Glossary</b>,
 <b>Immune cells × traits</b> and <b>Genetic analyses (SMR)</b>. Most of the time you only need the
 <b>Question</b> tab. The last tab, <b>📘 User guide</b>, shows this guide; the <b>User guide (PDF)</b> button at the
 top of the sidebar downloads it.</li>
@@ -349,6 +356,12 @@ passage.</p>
 free. Translation buttons only appear when the interface is in French (<b>Traduire cette section</b>): Claude
 translates the section into French (text and figure legends), for about 2 to 5 cents per section, and the
 translation is saved so that reading it again is free for everyone.</p>
+<p>Under each section, <b>📝 My notes</b> opens a text box to write your note on that section, then
+<b>Save note</b>. The note is saved on Francis’s PC and shows again under the section every time. To delete it,
+clear the text and save. Free. Note that notes are shared by everyone who uses the app.</p>
+<p><b>Notes</b> gathers all the notes for the chosen book, in book order. <b>Search notes</b> keeps those
+containing the words you type (in the note or the section title, accents ignored). <b>Download these notes
+(.md)</b> saves them to a text file.</p>
 <p><b>Quiz</b> is for revising: pick a chapter, a range of sections and the number of questions, then
 <b>Ask me questions</b>. Claude asks comprehension questions drawn from those sections, sometimes about a
 figure. Type your answers, then <b>Grade my answers</b>: each answer is marked (✅ 🟡 ❌), with the right
@@ -402,7 +415,7 @@ shown after each answer.</p>
 <tr><td>Chapter summary (first time)</td><td>about 20 cents</td></tr>
 <tr><td>Reading a saved summary again</td><td>free</td></tr>
 <tr><td>Translating a section into French (Read tab, first time)</td><td>2 to 5 cents</td></tr>
-<tr><td>Reading the book, or a saved translation</td><td>free</td></tr>
+<tr><td>Reading the book or a saved translation, writing notes</td><td>free</td></tr>
 <tr><td>Compare searches, with translation</td><td>under one cent</td></tr>
 <tr><td>Glossary, Immune cells × traits, Genetic analyses (SMR)</td><td>free</td></tr>
 </table>

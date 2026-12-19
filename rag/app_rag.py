@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import anthropic
@@ -155,6 +156,20 @@ TEXTES = {
         "trad_echec": "Claude n'a pas pu traduire « {s} ». Réessayez plus tard.",
         "lire_chapitre": "Chapitre",
         "lire_sections": "Sections à afficher (de … à …)",
+        "onglet_notes": "Notes",
+        "notes_zone": "📝 Mes notes",
+        "notes_label": "Votre note sur cette section",
+        "notes_enregistrer": "Enregistrer la note",
+        "notes_enregistree": "Note enregistrée.",
+        "notes_supprimee": "Note supprimée.",
+        "notes_aide": "Videz le texte puis enregistrez pour supprimer la note.",
+        "notes_intro": "Toutes les notes écrites sous les sections de l'onglet « Lire » (livre choisi dans la barre "
+                       "de gauche). Pour modifier une note, retournez à sa section dans « Lire ».",
+        "notes_chercher": "Chercher dans les notes (mot de la note ou du titre de section)",
+        "notes_aucune": "Aucune note pour l'instant. Écrivez-en une sous une section, dans l'onglet « Lire ».",
+        "notes_nb": "{n} note(s) sur {total}.",
+        "notes_le": "modifiée le {date}",
+        "notes_telecharger": "Télécharger ces notes (.md)",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -374,6 +389,20 @@ TEXTES = {
         "lire_intro": "The book's text, section by section, with its figures. Free: no Claude call.",
         "lire_chapitre": "Chapter",
         "lire_sections": "Sections to show (from … to …)",
+        "onglet_notes": "Notes",
+        "notes_zone": "📝 My notes",
+        "notes_label": "Your note on this section",
+        "notes_enregistrer": "Save note",
+        "notes_enregistree": "Note saved.",
+        "notes_supprimee": "Note deleted.",
+        "notes_aide": "Clear the text and save to delete the note.",
+        "notes_intro": "All the notes written under sections in the \"Read\" tab (for the book chosen in the "
+                       "sidebar). To edit a note, go back to its section in \"Read\".",
+        "notes_chercher": "Search notes (word in the note or in the section title)",
+        "notes_aucune": "No notes yet. Write one under a section, in the \"Read\" tab.",
+        "notes_nb": "{n} note(s) out of {total}.",
+        "notes_le": "edited on {date}",
+        "notes_telecharger": "Download these notes (.md)",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -713,14 +742,14 @@ def texte_cout(usage: dict) -> str:
 # Les onglets propres à l'immunologie (glossaire de Janeway, cellules immunitaires, SMR, guide)
 # n'apparaissent que si Janeway est choisi.
 # Le glossaire est celui du livre choisi : son onglet apparaît aussi pour un autre livre qui en a un.
-noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_quiz"], T["onglet_comparer"],
-                T["onglet_resume"]]
+noms_onglets = [T["onglet_question"], T["onglet_lire"], T["onglet_quiz"], T["onglet_notes"],
+                T["onglet_comparer"], T["onglet_resume"]]
 if avec_janeway or index_glossaire:
     noms_onglets.append(T["onglet_glossaire"])
 if avec_janeway:
     noms_onglets += [T["onglet_cellules"], T["onglet_smr"], T["onglet_manuel"]]
 onglets = list(st.tabs(noms_onglets)) + [None] * 4
-tab_q, tab_l, tab_quiz, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:9]
+tab_q, tab_l, tab_quiz, tab_notes, tab_c, tab_r, tab_g, tab_cel, tab_smr, tab_man = onglets[:10]
 
 if tab_man is not None:
     with tab_man:
@@ -1178,6 +1207,37 @@ def erreur_api(e: Exception) -> None:
 ERREURS_CLAUDE = (anthropic.AuthenticationError, anthropic.APIConnectionError, anthropic.APIStatusError, TypeError)
 
 
+# Notes personnelles : une note par section, écrite sous la section dans l'onglet Lire, relue et cherchée
+# dans l'onglet Notes. Enregistrées dans <dossier>/.notes/notes.json (clé « chapitre|section »).
+def fichier_notes() -> Path:
+    return Path(dossier).expanduser() / ".notes" / "notes.json"
+
+
+def lire_notes() -> dict:
+    f = fichier_notes()
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def enregistrer_note(ch, sec: str, ordre: int, texte: str) -> None:
+    """Enregistre (ou supprime, si le texte est vide) la note d'une section.
+    Relit le fichier juste avant d'écrire, pour ne pas effacer une note écrite entre-temps."""
+    tout = lire_notes()
+    cle_n = f"{ch.cle}|{sec}"
+    if texte.strip():
+        tout[cle_n] = {"chapitre": ch.cle, "sigle": ch.sigle, "numero": ch.numero, "section": sec,
+                       "ordre": ordre, "texte": texte.strip(), "date": time.strftime("%d/%m/%Y %H:%M")}
+    else:
+        tout.pop(cle_n, None)
+    f = fichier_notes()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    temporaire = f.with_suffix(".tmp")
+    temporaire.write_text(json.dumps(tout, ensure_ascii=False, indent=1), encoding="utf-8")
+    temporaire.replace(f)
+
+
 # Onglet Lire : le texte d'un chapitre, d'une section à une autre, avec les figures citées.
 # Le texte copié n'a pas de numéros de page : on choisit donc des sections (« 1-12 » à « 1-14 »).
 with tab_l:
@@ -1269,6 +1329,7 @@ with tab_l:
                        for f, t in traduction_de(sec)["legendes"].items()}
         echapper = lambda x: re.sub(r"([$*_~`#<>\\])", r"\\\1", x)  # noqa: E731
         montrees: set = set()
+        notes_l = lire_notes()
         for sec in choisies:
             trad = traduction_de(sec) if montrer_trad else None
             if avec_traduction and traduction_de(sec) is None and st.button(
@@ -1301,6 +1362,49 @@ with tab_l:
                     for m in ms:
                         for paragraphe in m.texte.split("\n\n"):
                             st.markdown(echapper(paragraphe))
+            # Mes notes : une zone de texte sous chaque section, ouverte si une note existe déjà.
+            note = notes_l.get(f"{ch_l.cle}|{sec}")
+            cle_zone = f"note_{chap_l}_{sec}"
+            if cle_zone not in st.session_state:
+                st.session_state[cle_zone] = note["texte"] if note else ""
+            with st.expander(T["notes_zone"] + (" ✏️" if note else ""), expanded=bool(note)):
+                st.text_area(T["notes_label"], key=cle_zone, height=120, label_visibility="collapsed")
+                c1, c2 = st.columns([1, 3])
+                if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
+                    texte_n = st.session_state[cle_zone]
+                    enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n)
+                    notes_l = lire_notes()
+                    c2.success(T["notes_enregistree"] if texte_n.strip() else T["notes_supprimee"])
+                elif note:
+                    c2.caption(T["notes_le"].format(date=note["date"]) + " · " + T["notes_aide"])
+
+
+# Onglet Notes : toutes les notes des chapitres du livre choisi, dans l'ordre du livre, avec une recherche.
+with tab_notes:
+    st.caption(T["notes_intro"])
+    toutes = [n for n in lire_notes().values() if n.get("chapitre") in disponibles]
+    if not toutes:
+        st.info(T["notes_aucune"])
+    else:
+        def sans_accents(x: str) -> str:
+            return "".join(c for c in unicodedata.normalize("NFD", x.lower()) if unicodedata.category(c) != "Mn")
+
+        cherche = st.text_input(T["notes_chercher"], key="notes_cherche").strip()
+        mots = sans_accents(cherche).split()
+        trouvees = [n for n in toutes if all(w in sans_accents(n["texte"] + " " + n["section"]) for w in mots)]
+        trouvees.sort(key=lambda n: (n.get("sigle", ""), n.get("numero", 0), n.get("ordre", 0)))
+        st.caption(T["notes_nb"].format(n=len(trouvees), total=len(toutes)))
+        export = []
+        for n in trouvees:
+            entete = f"{nom_chapitre(n['chapitre'])} · {n['section']}"
+            with st.container(border=True):
+                st.markdown(f"**{entete}**")
+                st.caption(T["notes_le"].format(date=n["date"]))
+                st.markdown(n["texte"])
+            export.append(f"## {entete}\n\n_{T['notes_le'].format(date=n['date'])}_\n\n{n['texte']}\n")
+        if trouvees:
+            st.download_button(T["notes_telecharger"], "\n".join(export).encode("utf-8"),
+                               file_name="mes-notes.md", mime="text/markdown", on_click="ignore", icon="📝")
 
 
 # Onglet Quiz : réviser comme un étudiant. Claude pose des questions sur les sections choisies
