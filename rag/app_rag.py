@@ -1459,7 +1459,7 @@ with tab_l:
             if cle_zone not in st.session_state:
                 st.session_state[cle_zone] = note["texte"] if note else ""
             with st.expander(T["notes_zone"] + (" ✏️" if note else ""), expanded=bool(note)):
-                st.text_area(T["notes_label"], key=cle_zone, height=120, label_visibility="collapsed")
+                st.text_area(T["notes_label"], key=cle_zone, height="content", label_visibility="collapsed")
                 # Images déjà jointes, chacune avec un bouton pour la retirer.
                 for image in images_de(note):
                     afficher_image(image, min(500, Image.open(image).width))
