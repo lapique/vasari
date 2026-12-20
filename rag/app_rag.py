@@ -174,7 +174,7 @@ TEXTES = {
         "notes_telecharger": "Télécharger ces notes (.md)",
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
         "notes_modifier": "✏️ Modifier",
-        "notes_inserer_capture": "Insérer une capture d'écran dans le texte",
+        "notes_inserer_capture": "Mes dernières captures : ➕ sous une image l'insère dans le texte",
         "notes_actualiser": "Relire la liste des captures (après une nouvelle capture)",
         "notes_sans_captures": "Ajouter une capture d'écran : aucune capture trouvée (dossiers ~/captures-* de Legion "
                                "vides ou plus branchés : relancez la commande sshfs).",
@@ -412,7 +412,7 @@ TEXTES = {
         "notes_telecharger": "Download these notes (.md)",
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
         "notes_modifier": "✏️ Edit",
-        "notes_inserer_capture": "Insert a screenshot into the text",
+        "notes_inserer_capture": "My latest screenshots: ➕ under an image inserts it into the text",
         "notes_actualiser": "Read the list of screenshots again (after a new screenshot)",
         "notes_sans_captures": "Add a screenshot: no screenshot found (Legion's ~/captures-* folders are empty or "
                                "no longer mounted: run the sshfs command again).",
@@ -1333,6 +1333,19 @@ def afficher_note(texte: str) -> None:
                 st.caption(f"[📷 {m}] ?")
 
 
+@st.cache_data(show_spinner=False, max_entries=200)
+def miniature(chemin: str, date_modif: float) -> bytes:
+    """Miniature 300 × 200 d'une capture, pour la choisir d'un coup d'œil.
+    La date de modification fait partie de la clé du cache : une capture refaite est relue."""
+    im = Image.open(chemin).convert("RGB")
+    im.thumbnail((300, 200))
+    cadre = Image.new("RGB", (300, 200), "white")      # toutes les miniatures ont la même taille
+    cadre.paste(im, ((300 - im.width) // 2, (200 - im.height) // 2))
+    tampon = io.BytesIO()
+    cadre.save(tampon, "JPEG", quality=80)
+    return tampon.getvalue()
+
+
 def images_de(note: dict | None) -> list[Path]:
     """Les images d'une note qui existent encore sur le disque."""
     d = dossier_images_notes()
@@ -1510,21 +1523,20 @@ with tab_l:
                     if acces_local() and not captures:
                         st.caption(T["notes_sans_captures"])
                     if captures:
-                        libelles = {f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}": f
-                                    for f in captures}
-                        cle_liste = f"capt_{cle_zone}"
+                        # Les dernières captures en miniatures : un clic sur « ➕ » insère la capture dans le texte.
+                        def inserer(f: Path, cle_zone=cle_zone):
+                            st.session_state[cle_zone] = (st.session_state[cle_zone].rstrip()
+                                                          + f"\n[📷 {enregistrer_image_note(f)}]\n")
 
-                        def inserer(cle_liste=cle_liste, cle_zone=cle_zone, libelles=libelles):
-                            f = libelles.get(st.session_state.get(cle_liste))
-                            if f is not None:
-                                st.session_state[cle_zone] = (st.session_state[cle_zone].rstrip()
-                                                              + f"\n[📷 {enregistrer_image_note(f)}]\n")
-                            st.session_state[cle_liste] = "—"
-
-                        cl, cr = st.columns([12, 1], vertical_alignment="bottom")
-                        cl.selectbox(T["notes_inserer_capture"], ["—"] + list(libelles), key=cle_liste,
-                                     on_change=inserer)
+                        ct, cr = st.columns([12, 1], vertical_alignment="center")
+                        ct.caption(T["notes_inserer_capture"])
                         cr.button("🔄", key=f"maj_{cle_zone}", help=T["notes_actualiser"])
+                        colonnes = st.columns(4)
+                        for i, f in enumerate(captures[:8]):
+                            with colonnes[i % 4]:
+                                st.image(miniature(str(f), f.stat().st_mtime), width="stretch")
+                                st.button("➕", key=f"ins_{cle_zone}_{f.name}", on_click=inserer, args=(f,),
+                                          width="stretch", help=time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime)))
                     c1, c2 = st.columns([1, 3])
                     if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                         texte_n = st.session_state[cle_zone]
