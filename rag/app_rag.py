@@ -175,6 +175,8 @@ TEXTES = {
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
         "notes_retirer": "Retirer cette image",
         "notes_ajouter_capture": "Ajouter une capture d'écran",
+        "notes_sans_captures": "Ajouter une capture d'écran : aucune capture trouvée (dossiers ~/captures-* de Legion "
+                               "vides ou plus branchés : relancez la commande sshfs).",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -410,6 +412,8 @@ TEXTES = {
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
         "notes_retirer": "Remove this image",
         "notes_ajouter_capture": "Add a screenshot",
+        "notes_sans_captures": "Add a screenshot: no screenshot found (Legion's ~/captures-* folders are empty or "
+                               "no longer mounted: run the sshfs command again).",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -1464,8 +1468,11 @@ with tab_l:
                                          [n for n in note.get("images", []) if n != image.name])
                         st.rerun()
                 # Ajouter une capture : une seule liste, les dernières captures d'écran (dossier RAG_CAPTURES).
-                captures = dernieres_captures() if acces_local() else []
+                local = acces_local()
+                captures = dernieres_captures() if local else []
                 capture = None
+                if local and not captures:
+                    st.caption(T["notes_sans_captures"])
                 if captures:
                     nb = st.session_state.get(f"nb_{cle_zone}", 0)   # change après l'enregistrement : liste remise à zéro
                     capture = st.selectbox(
