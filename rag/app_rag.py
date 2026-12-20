@@ -175,6 +175,7 @@ TEXTES = {
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
         "notes_retirer": "Retirer cette image",
         "notes_ajouter_capture": "Ajouter une capture d'écran",
+        "notes_actualiser": "Relire la liste des captures (après une nouvelle capture)",
         "notes_sans_captures": "Ajouter une capture d'écran : aucune capture trouvée (dossiers ~/captures-* de Legion "
                                "vides ou plus branchés : relancez la commande sshfs).",
         "onglet_quiz": "Quiz",
@@ -412,6 +413,7 @@ TEXTES = {
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
         "notes_retirer": "Remove this image",
         "notes_ajouter_capture": "Add a screenshot",
+        "notes_actualiser": "Read the list of screenshots again (after a new screenshot)",
         "notes_sans_captures": "Add a screenshot: no screenshot found (Legion's ~/captures-* folders are empty or "
                                "no longer mounted: run the sshfs command again).",
         "onglet_quiz": "Quiz",
@@ -1475,10 +1477,13 @@ with tab_l:
                     st.caption(T["notes_sans_captures"])
                 if captures:
                     nb = st.session_state.get(f"nb_{cle_zone}", 0)   # change après l'enregistrement : liste remise à zéro
-                    capture = st.selectbox(
-                        T["notes_ajouter_capture"], [None] + captures, key=f"capt_{cle_zone}_{nb}",
-                        format_func=lambda f: "—" if f is None else
-                        f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}")
+                    # La liste est lue à chaque réaffichage : 🔄 la relit pour voir une capture toute récente.
+                    cl, cr = st.columns([12, 1], vertical_alignment="bottom")
+                    libelles = {f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}": f
+                                for f in captures}
+                    choix_c = cl.selectbox(T["notes_ajouter_capture"], ["—"] + list(libelles), key=f"capt_{cle_zone}_{nb}")
+                    capture = libelles.get(choix_c)
+                    cr.button("🔄", key=f"maj_{cle_zone}", help=T["notes_actualiser"])
                 c1, c2 = st.columns([1, 3])
                 if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                     texte_n = st.session_state[cle_zone]
