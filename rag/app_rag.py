@@ -173,8 +173,8 @@ TEXTES = {
         "notes_le": "modifiée le {date}",
         "notes_telecharger": "Télécharger ces notes (.md)",
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
-        "notes_retirer": "Retirer cette image",
-        "notes_ajouter_capture": "Ajouter une capture d'écran",
+        "notes_modifier": "✏️ Modifier",
+        "notes_inserer_capture": "Insérer une capture d'écran dans le texte",
         "notes_actualiser": "Relire la liste des captures (après une nouvelle capture)",
         "notes_sans_captures": "Ajouter une capture d'écran : aucune capture trouvée (dossiers ~/captures-* de Legion "
                                "vides ou plus branchés : relancez la commande sshfs).",
@@ -411,8 +411,8 @@ TEXTES = {
         "notes_le": "edited on {date}",
         "notes_telecharger": "Download these notes (.md)",
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
-        "notes_retirer": "Remove this image",
-        "notes_ajouter_capture": "Add a screenshot",
+        "notes_modifier": "✏️ Edit",
+        "notes_inserer_capture": "Insert a screenshot into the text",
         "notes_actualiser": "Read the list of screenshots again (after a new screenshot)",
         "notes_sans_captures": "Add a screenshot: no screenshot found (Legion's ~/captures-* folders are empty or "
                                "no longer mounted: run the sshfs command again).",
@@ -1305,6 +1305,34 @@ def dernieres_captures(n: int = 12) -> list[Path]:
     return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
+# Dans le texte d'une note, une capture est une marque « [📷 nom.png] » placée là où on l'a insérée.
+MARQUE_IMAGE = re.compile(r"\[📷 ([0-9a-f]{16}\.(?:png|jpg|jpeg|gif|webp))\]")
+
+
+def texte_avec_images(note: dict | None) -> str:
+    """Texte de la note, avec à la fin la marque des images jointes avant les marques (anciennes notes)."""
+    if not note:
+        return ""
+    texte = note.get("texte", "")
+    manquantes = [n for n in note.get("images", []) if n not in MARQUE_IMAGE.findall(texte)]
+    return texte + "".join(f"\n[📷 {n}]\n" for n in manquantes)
+
+
+def afficher_note(texte: str) -> None:
+    """Affiche une note : le texte, et chaque capture à l'endroit de sa marque."""
+    morceaux = MARQUE_IMAGE.split(texte)
+    for i, m in enumerate(morceaux):
+        if i % 2 == 0:
+            if m.strip():
+                st.markdown(m.strip().replace("\n", "  \n"))     # garder les retours à la ligne
+        else:
+            image = dossier_images_notes() / m
+            if image.exists():
+                afficher_image(image, min(600, Image.open(image).width))
+            else:
+                st.caption(f"[📷 {m}] ?")
+
+
 def images_de(note: dict | None) -> list[Path]:
     """Les images d'une note qui existent encore sur le disque."""
     d = dossier_images_notes()
@@ -1455,48 +1483,60 @@ with tab_l:
                     for m in ms:
                         for paragraphe in m.texte.split("\n\n"):
                             st.markdown(echapper(paragraphe))
-            # Mes notes : une zone de texte sous chaque section, ouverte si une note existe déjà.
+            # Mes notes : sous chaque section. Une note existante s'affiche comme un petit document
+            # (texte et captures à leur place) avec « ✏️ Modifier » ; sinon, la zone d'écriture est ouverte.
             note = notes_l.get(f"{ch_l.cle}|{sec}")
             cle_zone = f"note_{chap_l}_{sec}"
+            cle_edit = f"edit_{cle_zone}"
             if cle_zone not in st.session_state:
-                st.session_state[cle_zone] = note["texte"] if note else ""
+                st.session_state[cle_zone] = texte_avec_images(note)
             with st.expander(T["notes_zone"] + (" ✏️" if note else ""), expanded=bool(note)):
-                st.text_area(T["notes_label"], key=cle_zone, height="content", label_visibility="collapsed")
-                # Images déjà jointes, chacune avec un bouton pour la retirer.
-                for image in images_de(note):
-                    afficher_image(image, min(500, Image.open(image).width))
-                    if st.button(T["notes_retirer"], key=f"ret_{cle_zone}_{image.name}", icon="🗑️"):
-                        enregistrer_note(ch_l, sec, sections_l.index(sec), st.session_state[cle_zone],
-                                         [n for n in note.get("images", []) if n != image.name])
+                if note and not st.session_state.get(cle_edit):
+                    afficher_note(note["texte"])
+                    c1, c2 = st.columns([1, 3])
+                    if c1.button(T["notes_modifier"], key=f"mod_{cle_zone}"):
+                        st.session_state[cle_edit] = True
                         st.rerun()
-                # Ajouter une capture : une seule liste, les dernières captures d'écran (dossier RAG_CAPTURES).
-                local = acces_local()
-                captures = dernieres_captures() if local else []
-                capture = None
-                if local and not captures:
-                    st.caption(T["notes_sans_captures"])
-                if captures:
-                    nb = st.session_state.get(f"nb_{cle_zone}", 0)   # change après l'enregistrement : liste remise à zéro
-                    # La liste est lue à chaque réaffichage : 🔄 la relit pour voir une capture toute récente.
-                    cl, cr = st.columns([12, 1], vertical_alignment="bottom")
-                    libelles = {f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}": f
-                                for f in captures}
-                    choix_c = cl.selectbox(T["notes_ajouter_capture"], ["—"] + list(libelles), key=f"capt_{cle_zone}_{nb}")
-                    capture = libelles.get(choix_c)
-                    cr.button("🔄", key=f"maj_{cle_zone}", help=T["notes_actualiser"])
-                c1, c2 = st.columns([1, 3])
-                if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
-                    texte_n = st.session_state[cle_zone]
-                    images_n = (note or {}).get("images", []) + ([enregistrer_image_note(capture)] if capture else [])
-                    enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n, images_n)
-                    st.session_state[f"nb_{cle_zone}"] = st.session_state.get(f"nb_{cle_zone}", 0) + 1
-                    st.session_state[f"ok_{cle_zone}"] = bool(texte_n.strip() or images_n)
-                    st.rerun()      # réaffiche la note avec ses nouvelles images, champ d'envoi vidé
-                if f"ok_{cle_zone}" in st.session_state:
-                    ok = st.session_state.pop(f"ok_{cle_zone}")
-                    c2.success(T["notes_enregistree"] if ok else T["notes_supprimee"])
-                elif note:
-                    c2.caption(T["notes_le"].format(date=note["date"]))
+                    if f"ok_{cle_zone}" in st.session_state:
+                        st.session_state.pop(f"ok_{cle_zone}")
+                        c2.success(T["notes_enregistree"])
+                    else:
+                        c2.caption(T["notes_le"].format(date=note["date"]))
+                else:
+                    st.text_area(T["notes_label"], key=cle_zone, height="content", label_visibility="collapsed")
+                    # Insérer une capture : sa marque [📷 …] est ajoutée au bout du texte, là où l'on écrit.
+                    captures = dernieres_captures() if acces_local() else []
+                    if acces_local() and not captures:
+                        st.caption(T["notes_sans_captures"])
+                    if captures:
+                        libelles = {f"{f.name} · {time.strftime('%d/%m %H:%M', time.localtime(f.stat().st_mtime))}": f
+                                    for f in captures}
+                        cle_liste = f"capt_{cle_zone}"
+
+                        def inserer(cle_liste=cle_liste, cle_zone=cle_zone, libelles=libelles):
+                            f = libelles.get(st.session_state.get(cle_liste))
+                            if f is not None:
+                                st.session_state[cle_zone] = (st.session_state[cle_zone].rstrip()
+                                                              + f"\n[📷 {enregistrer_image_note(f)}]\n")
+                            st.session_state[cle_liste] = "—"
+
+                        cl, cr = st.columns([12, 1], vertical_alignment="bottom")
+                        cl.selectbox(T["notes_inserer_capture"], ["—"] + list(libelles), key=cle_liste,
+                                     on_change=inserer)
+                        cr.button("🔄", key=f"maj_{cle_zone}", help=T["notes_actualiser"])
+                    if st.session_state[cle_zone].strip():
+                        with st.container(border=True):
+                            afficher_note(st.session_state[cle_zone])
+                    c1, c2 = st.columns([1, 3])
+                    if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
+                        texte_n = st.session_state[cle_zone]
+                        enregistrer_note(ch_l, sec, sections_l.index(sec), texte_n, MARQUE_IMAGE.findall(texte_n))
+                        st.session_state[cle_edit] = False
+                        if texte_n.strip():
+                            st.session_state[f"ok_{cle_zone}"] = True
+                        st.rerun()
+                    if note:
+                        c2.caption(T["notes_le"].format(date=note["date"]))
 
 
 # Onglet Notes : toutes les notes des chapitres du livre choisi, dans l'ordre du livre, avec une recherche.
@@ -1511,7 +1551,7 @@ with tab_notes:
 
         cherche = st.text_input(T["notes_chercher"], key="notes_cherche").strip()
         mots = sans_accents(cherche).split()
-        trouvees = [n for n in toutes if all(w in sans_accents(n["texte"] + " " + n["section"]) for w in mots)]
+        trouvees = [n for n in toutes if all(w in sans_accents(MARQUE_IMAGE.sub("", n["texte"]) + " " + n["section"]) for w in mots)]
         trouvees.sort(key=lambda n: (n.get("sigle", ""), n.get("numero", 0), n.get("ordre", 0)))
         st.caption(T["notes_nb"].format(n=len(trouvees), total=len(toutes)))
         export, images_export = [], []
@@ -1520,11 +1560,9 @@ with tab_notes:
             with st.container(border=True):
                 st.markdown(f"**{entete}**")
                 st.caption(T["notes_le"].format(date=n["date"]))
-                st.markdown(n["texte"])
-                for image in images_de(n):
-                    afficher_image(image, min(700, Image.open(image).width))
-            lignes_images = "".join(f"\n![](images/{i.name})\n" for i in images_de(n))
-            export.append(f"## {entete}\n\n_{T['notes_le'].format(date=n['date'])}_\n\n{n['texte']}\n{lignes_images}")
+                afficher_note(texte_avec_images(n))
+            texte_md = MARQUE_IMAGE.sub(lambda m: f"![](images/{m.group(1)})", texte_avec_images(n))
+            export.append(f"## {entete}\n\n_{T['notes_le'].format(date=n['date'])}_\n\n{texte_md}\n")
             images_export.extend(images_de(n))
         if trouvees and images_export:
             # Avec des images : un .zip qui contient mes-notes.md et le dossier images/.
