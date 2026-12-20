@@ -1496,6 +1496,7 @@ with tab_l:
                     c1, c2 = st.columns([1, 3])
                     if c1.button(T["notes_modifier"], key=f"mod_{cle_zone}"):
                         st.session_state[cle_edit] = True
+                        st.session_state[cle_zone] = texte_avec_images(note)   # le texte enregistré, à jour
                         st.rerun()
                     if f"ok_{cle_zone}" in st.session_state:
                         st.session_state.pop(f"ok_{cle_zone}")
@@ -1524,9 +1525,6 @@ with tab_l:
                         cl.selectbox(T["notes_inserer_capture"], ["—"] + list(libelles), key=cle_liste,
                                      on_change=inserer)
                         cr.button("🔄", key=f"maj_{cle_zone}", help=T["notes_actualiser"])
-                    if st.session_state[cle_zone].strip():
-                        with st.container(border=True):
-                            afficher_note(st.session_state[cle_zone])
                     c1, c2 = st.columns([1, 3])
                     if c1.button(T["notes_enregistrer"], key=f"enr_{cle_zone}"):
                         texte_n = st.session_state[cle_zone]

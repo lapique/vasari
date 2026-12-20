@@ -197,8 +197,8 @@ vocabulaire scientifique.</p>
 votre note sur cette section, puis <b>Enregistrer la note</b>. La note est enregistrée sur le PC de Francis et
 réapparaît sous la section, comme un petit document, avec ses captures à leur place ; <b>✏️ Modifier</b> la
 rouvre. Pour mettre une capture d’écran dans le texte, choisissez-la dans <b>Insérer une capture d’écran dans le
-texte</b> : une marque [📷 …] s’ajoute à la fin du texte, là où vous écrivez, et l’aperçu montre l’image à cet
-endroit (liste visible seulement sur le PC de Francis ou son réseau local ; 🔄 la relit après une nouvelle
+texte</b> : une marque [📷 …] s’ajoute à la fin du texte, là où vous écrivez ; l’image s’affiche à cet endroit
+une fois la note enregistrée (liste visible seulement sur le PC de Francis ou son réseau local ; 🔄 la relit après une nouvelle
 capture). Pour retirer une capture, effacez sa marque. Pour supprimer la note, videz le texte et enregistrez.
 Gratuit.
 Attention : les notes sont communes à tous ceux qui utilisent l’appli.</p>
@@ -365,8 +365,8 @@ translation is saved so that reading it again is free for everyone.</p>
 <p>Under each section, <b>📝 My notes</b> opens a text box to write your note on that section, then
 <b>Save note</b>. The note is saved on Francis’s PC and shows under the section like a small document, with its
 screenshots in place; <b>✏️ Edit</b> reopens it. To put a screenshot in the text, pick it in <b>Insert a screenshot
-into the text</b>: a [📷 …] mark is added at the end of the text, where you are writing, and the preview shows the
-image there (list only shown on Francis’s PC or local network; 🔄 reads it again after a new screenshot). To remove
+into the text</b>: a [📷 …] mark is added at the end of the text, where you are writing; the image shows there once the
+note is saved (list only shown on Francis’s PC or local network; 🔄 reads it again after a new screenshot). To remove
 a screenshot, delete its mark. To delete the note, clear the text and save. Free. Note that notes are shared by everyone who uses the app.</p>
 <p><b>Notes</b> gathers all the notes for the chosen book, in book order. <b>Search notes</b> keeps those
 containing the words you type (in the note or the section title, accents ignored), with their images.
