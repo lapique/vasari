@@ -175,6 +175,8 @@ TEXTES = {
         "notes_telecharger_zip": "Télécharger ces notes avec leurs images (.zip)",
         "notes_retirer": "Retirer cette image",
         "notes_ajouter_capture": "Ajouter une capture d'écran",
+        "notes_sans_captures": "Ajouter une capture d'écran : aucune capture trouvée (dossiers ~/captures-* de Legion "
+                               "vides ou plus branchés : relancez la commande sshfs).",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Révisez comme un étudiant : choisissez des sections, Claude vous pose des questions "
                       "(parfois sur une figure), vous répondez, puis Claude corrige en citant le livre.",
@@ -410,6 +412,8 @@ TEXTES = {
         "notes_telecharger_zip": "Download these notes with their images (.zip)",
         "notes_retirer": "Remove this image",
         "notes_ajouter_capture": "Add a screenshot",
+        "notes_sans_captures": "Add a screenshot: no screenshot found (Legion's ~/captures-* folders are empty or "
+                               "no longer mounted: run the sshfs command again).",
         "onglet_quiz": "Quiz",
         "quiz_intro": "Study like a student: pick some sections, Claude asks you questions "
                       "(sometimes about a figure), you answer, then Claude grades your answers citing the book.",
@@ -1247,17 +1251,26 @@ def enregistrer_image_note(fichier) -> str:
 
 EXTENSIONS_IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 # Dossier des captures d'écran du PC où tourne l'appli (réglable par RAG_CAPTURES).
-DOSSIERS_CAPTURES = [os.environ.get("RAG_CAPTURES", ""), "~/Pictures/Screenshots", "~/Images/Captures d’écran",
-                     "~/Images/Captures d'écran", "~/Images/Screenshots", "~/Pictures", "~/Images"]
+DOSSIERS_CAPTURES = ["~/Pictures/Screenshots", "~/Images/Captures d’écran", "~/Images/Captures d'écran",
+                     "~/Images/Screenshots", "~/Pictures", "~/Images"]
 
 
-def dossier_captures() -> Path | None:
-    """Le premier dossier de la liste qui existe et contient au moins une image."""
-    for d in DOSSIERS_CAPTURES:
-        p = Path(d).expanduser() if d else None
-        if p and p.is_dir() and any(f.suffix.lower() in EXTENSIONS_IMAGES for f in p.iterdir()):
-            return p
-    return None
+def dossiers_captures() -> list[Path]:
+    """Dossiers où chercher les captures d'écran : ceux de RAG_CAPTURES (séparés par « : »)
+    et tous les dossiers ~/captures-* (par exemple les captures d'autres PC montées avec sshfs) ;
+    à défaut, le premier dossier d'images habituel."""
+    def a_des_images(p: Path) -> bool:
+        try:
+            return p.is_dir() and any(f.suffix.lower() in EXTENSIONS_IMAGES for f in p.iterdir())
+        except OSError:            # montage sshfs coupé
+            return False
+
+    choisis = [Path(d).expanduser() for d in os.environ.get("RAG_CAPTURES", "").split(":") if d.strip()]
+    choisis += sorted(Path.home().glob("captures-*"))
+    trouves = [p for p in dict.fromkeys(choisis) if a_des_images(p)]
+    if trouves:
+        return trouves
+    return [p for p in (Path(d).expanduser() for d in DOSSIERS_CAPTURES) if a_des_images(p)][:1]
 
 
 def acces_local() -> bool:
@@ -1280,10 +1293,13 @@ def acces_local() -> bool:
 
 
 def dernieres_captures(n: int = 12) -> list[Path]:
-    d = dossier_captures()
-    if d is None:
-        return []
-    images = [f for f in d.iterdir() if f.suffix.lower() in EXTENSIONS_IMAGES]
+    """Les n captures les plus récentes, tous dossiers confondus."""
+    images = []
+    for d in dossiers_captures():
+        try:
+            images += [f for f in d.iterdir() if f.suffix.lower() in EXTENSIONS_IMAGES]
+        except OSError:
+            pass
     return sorted(images, key=lambda f: f.stat().st_mtime, reverse=True)[:n]
 
 
@@ -1452,8 +1468,11 @@ with tab_l:
                                          [n for n in note.get("images", []) if n != image.name])
                         st.rerun()
                 # Ajouter une capture : une seule liste, les dernières captures d'écran (dossier RAG_CAPTURES).
-                captures = dernieres_captures() if acces_local() else []
+                local = acces_local()
+                captures = dernieres_captures() if local else []
                 capture = None
+                if local and not captures:
+                    st.caption(T["notes_sans_captures"])
                 if captures:
                     nb = st.session_state.get(f"nb_{cle_zone}", 0)   # change après l'enregistrement : liste remise à zéro
                     capture = st.selectbox(
