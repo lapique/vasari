@@ -206,6 +206,8 @@ court: Molecular Biology of the Cell
 sigle: MBoC
 ```
 
+Une ligne facultative `exemple: …` donne la question affichée en exemple quand ce livre est choisi seul.
+
 Les chapitres de ce livre apparaissent dans la barre de gauche sous la forme « MBoC 12 », et tous ses
 identifiants commencent par le sigle (« MBoC 12-3 », « MBoC Fig. 12.3 ») : ils ne se mélangent pas avec
 ceux de Janeway (« 16-7 », « Fig. 16.7 »). Claude cite chaque passage avec son livre, ex. [MBoC section 12-3].
@@ -215,6 +217,28 @@ source, les chapitres proposés et l'exemple de question suivent ce choix. Avec 
 Janeway ni de l'immunologie n'apparaît : ni son titre, ni sa couverture, ni les onglets Glossaire, Cellules immunitaires, SMR et Guide, ni la case GWAS.
 Le glossaire et les références restent ceux de Janeway. Les résumés d'un autre livre sont enregistrés
 sous `.resumes/MBoC-chapitre12-fr.json`.
+
+### Un livre avec du code (Single-cell best practices)
+
+Ce livre libre (licence Apache 2.0) est converti directement depuis son PDF, qui contient le texte :
+
+```bash
+pip install pymupdf
+python convertir_sc.py book.pdf ~/immuno-data/single-cell
+```
+
+(`convertir_sc.py` est dans les fichiers du projet, `donnees/single-cell/`, avec le résultat déjà converti.)
+Le dossier obtenu a la même forme que celui d'Alberts : `livre.txt` (sigle SCBP), `couverture.png`, `glossaire/` et
+`single-cell-ch1/` … `single-cell-ch9/`. Deux conventions en plus dans `rag-chN.txt` :
+
+- un bloc de code (ou un tableau de résultats) est entouré de deux lignes `~~~` ; ses retraits sont gardés, l'onglet
+  Lire l'affiche comme du code, et il n'est ni traduit ni envoyé pour le résumé de chapitre ;
+- une ligne courte qui commence par `¶` est un paragraphe et non un titre.
+
+Les graphiques produits par le code n'ont pas de numéro dans le livre. Ils portent celui de leur page :
+« Plot 2.91 » est le graphique de la page 91, dans le chapitre 2 (image `plot2-91-A.png`, puis `-B`… s'il y en a
+plusieurs sur la page), et Claude les cite [SCBP Plot 2.91]. Les numéros de section (« SCBP 2-24 ») sont ajoutés
+pour l'appli ; le titre de chaque section rappelle le numéro du livre et la page.
 
 ## Clé API
 

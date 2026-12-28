@@ -10,7 +10,7 @@ from typing import Iterator
 import anthropic
 
 import gwas
-from recherche import Index, Morceau, nom_figure
+from recherche import Index, Morceau, est_code, nom_figure
 from vecteurs import fusion_rrf
 
 MODELE = "claude-opus-5-5"
@@ -39,7 +39,7 @@ et sers-t'en pour répondre, en plus de leur légende.
 
 Règles :
 - Appuie chaque affirmation sur les extraits et cite la source entre crochets : \
-[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Table 1.1] pour un tableau, [Panel 2.1] pour un Panel, \
+[section 15-3] pour un paragraphe, [Fig. 16.7] pour une figure, [Table 1.1] pour un tableau, [Panel 2.1] pour un Panel, [Plot 2.91] pour un graphique, \
 [Glossary: opsonization] \
 pour une entrée du glossaire, en reprenant exactement \
 le numéro indiqué dans l'attribut source de l'extrait (les extraits peuvent venir de plusieurs chapitres).{sigles}
@@ -355,7 +355,7 @@ def figures_citees(reponse: str, sigles: list[str] | tuple = ()) -> list[str]:
     """Les figures citées dans la réponse : « Fig. 16.7 » (livre principal) ou « MBoC Fig. 12.3 »."""
     prefixe = r"(?:\b(" + "|".join(map(re.escape, sigles)) + r")\s+)?" if sigles else r"()"
     vues = []
-    for sigle, genre, chap, num in re.findall(prefixe + r"(Figs?\.|Tables?|Panels?)\s*(\d+)[.–](\d+)", reponse):
+    for sigle, genre, chap, num in re.findall(prefixe + r"(Figs?\.|Tables?|Panels?|Plots?)\s*(\d+)[.–](\d+)", reponse):
         nom = f"{sigle + ' ' if sigle else ''}{nom_figure(genre, chap, num)}"
         if nom not in vues:
             vues.append(nom)
@@ -375,7 +375,17 @@ d'un chapitre de {titre} (en anglais), avec les légendes de ses figures.
 
 # Nombre moyen de tokens par mot pour un texte scientifique anglais (estimation avant envoi).
 TOKENS_PAR_MOT = 1.4
+# Le code compte bien plus de tokens par mot (« sc.pp.neighbors(adata,n_pcs=40) ») : on part de ses caractères.
+CARACTERES_PAR_TOKEN_CODE = 3
 SORTIE_ESTIMEE = 3000
+
+
+def estimer_tokens(texte: str) -> int:
+    """Estimation du nombre de tokens d'un passage du livre, code compris."""
+    parties = texte.split("\n\n")
+    prose = sum(len(t.split()) for t in parties if not est_code(t))
+    code = sum(len(t) for t in parties if est_code(t))
+    return int(prose * TOKENS_PAR_MOT + code / CARACTERES_PAR_TOKEN_CODE)
 
 
 def estimer_cout(texte: str) -> tuple[int, float]:
@@ -593,7 +603,7 @@ def traduire_section(cl: anthropic.Anthropic, section: str, paragraphes: list[st
     texte = _texte(final)
     trad_p = {int(n): t.strip() for n, t in re.findall(r'<p n="(\d+)">(.*?)</p>', texte, re.S)}
     trad_l = {f: t.strip() for f, t in re.findall(r'<legende fig="([^"]+)">(.*?)</legende>', texte, re.S)}
-    if not trad_p:
+    if paragraphes and not trad_p:
         return None
     m = re.search(r"<titre>(.*?)</titre>", texte, re.S)
     return {"titre": m.group(1).strip() if m else section,

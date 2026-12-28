@@ -25,7 +25,8 @@ import streamlit.components.v1 as components
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from claude_rag import (TITRE_DEFAUT, client, comparer, corriger_quiz, cout, estimer_cout, estimer_traduction,  # noqa: E402
+from claude_rag import (TITRE_DEFAUT, client, comparer, corriger_quiz, cout, estimer_cout, estimer_tokens,  # noqa: E402
+                        estimer_traduction,
                         traduire_section, figures_a_joindre,  # noqa: E402
                         figures_citees, poser_questions, repondre, requete_anglaise, rechercher, resumer_chapitre)
 from gwas import LIEN_ETUDE, etudes_citees  # noqa: E402
@@ -33,7 +34,7 @@ import resultats_smr  # noqa: E402
 import tenk10k  # noqa: E402
 from vecteurs import disponible as vecteurs_disponibles, gpu_disponible, nom_gpu, raison_sans_gpu
 from recherche import (Index, chapitres, charger_chapitre, charger_chapitres, charger_glossaire, charger_references,  # noqa: E402
-                       dossier_glossaire, sections_citees, texte_complet_chapitre)
+                       code_de, dossier_glossaire, est_code, sections_citees, texte_complet_chapitre)
 
 DOSSIER_DEFAUT = os.environ.get("RAG_DONNEES", "~/immuno-data")
 
@@ -49,10 +50,11 @@ TEXTES = {
                       "Les autres livres (ex. Alberts) prennent leur titre dans leur fichier livre.txt. "
                       "Pour garder ce titre, lancez avec RAG_TITRE=\"…\".",
         "choix_livre": "Livre",
-        "tous_livres": "Les deux livres",
+        "tous_livres": "Tous les livres",
         "titre_livre": "🔬 Questions-réponses : {court}",
         "titre_tous": "🔬 Questions-réponses en biologie",
         "sous_titre_tous": "Réponses tirées du texte et des figures des livres",
+        "exemple_livre": "Ex. : {q}",
         "exemple_autre": "Ex. : Comment les protéines entrent-elles dans les mitochondries ?",
         "index_en_cours": "Construction de l'index…",
         "reglages": "Réglages",
@@ -301,10 +303,11 @@ TEXTES = {
                       "Other books (e.g. Alberts) take their title from their livre.txt file. "
                       "To keep this title, start the app with RAG_TITRE=\"…\".",
         "choix_livre": "Book",
-        "tous_livres": "Both books",
+        "tous_livres": "All books",
         "titre_livre": "🔬 {court} Q&A",
         "titre_tous": "🔬 Biology Q&A",
         "sous_titre_tous": "Answers drawn from the books' text and figures",
+        "exemple_livre": "E.g.: {q}",
         "exemple_autre": "E.g.: How are proteins imported into mitochondria?",
         "index_en_cours": "Building the index…",
         "reglages": "Settings",
@@ -657,7 +660,9 @@ def glossaire_du(dossiers: tuple) -> Index | None:
     return Index(entrees) if entrees else None
 
 
-exemple = T["exemple"] if avec_janeway else T["exemple_autre"]
+exemple = (T["exemple"] if avec_janeway
+           else T["exemple_livre"].format(q=livres[choix_livre].exemple) if livres[choix_livre].exemple
+           else T["exemple_autre"])
 
 
 def nom_chapitre(c: str) -> str:
@@ -671,7 +676,7 @@ with st.sidebar:
     if not tous_chapitres:
         st.error(T["dossier_erreur"])
         st.stop()
-    # Seulement les chapitres du livre choisi (ou des deux livres).
+    # Seulement les chapitres du livre choisi (ou de tous les livres).
     disponibles = {c.cle: c for c in tous_chapitres
                    if (avec_janeway and not c.livre) or (c.livre and c.sigle in sigles_choisis)}
     choisis = st.multiselect(T["chapitres"], list(disponibles), default=list(disponibles),
@@ -1058,7 +1063,7 @@ if tab_g is not None:
             deux_livres = len({m.livre for m in index_glossaire.morceaux}) > 1
             for m in entrees[:100]:
                 definition = m.texte[len(m.section):].strip()
-                # Avec les deux livres, on précise d'où vient la définition.
+                # Avec plusieurs livres, on précise d'où vient la définition.
                 origine = f" *({m.livre or titre.split(',')[0]})*" if deux_livres else ""
                 st.markdown(f"**{m.section}**{origine} {definition}")
 
@@ -1406,7 +1411,8 @@ with tab_l:
             """Paragraphes et légendes de la section, et une empreinte du texte (pour savoir si
             une traduction enregistrée correspond encore au texte, après une mise à jour des données)."""
             ms = [m for m in morceaux_l if m.type == "texte" and m.section == sec]
-            paragraphes = [p for m in ms for p in m.texte.split("\n\n")]
+            # Le code n'est pas traduit (ni envoyé) : il est affiché tel quel à sa place.
+            paragraphes = [p for m in ms for p in m.texte.split("\n\n") if not est_code(p)]
             figs = dict.fromkeys(f for m in ms for f in m.figures_citees if f in legendes_l)
             legendes = {f: legendes_l[f].texte for f in figs}
             empreinte = hashlib.sha1(json.dumps([sec, paragraphes, legendes]).encode()).hexdigest()
@@ -1479,6 +1485,9 @@ with tab_l:
             for m in ms:
                 paragraphes = m.texte.split("\n\n")
                 for paragraphe in paragraphes:
+                    if est_code(paragraphe):
+                        st.code(code_de(paragraphe), language="python")
+                        continue
                     # Échapper les caractères que Markdown interpréterait ($ = formule, * et _ = italique…).
                     st.markdown(echapper(trad["paragraphes"][i] if trad else paragraphe))
                     i += 1
@@ -1495,6 +1504,8 @@ with tab_l:
                 with st.expander(T["trad_original"]):
                     for m in ms:
                         for paragraphe in m.texte.split("\n\n"):
+                            if est_code(paragraphe):
+                                continue            # déjà affiché dans la traduction
                             st.markdown(echapper(paragraphe))
             # Mes notes : sous chaque section. Une note existante s'affiche comme un petit document
             # (texte et captures à leur place) avec « ✏️ Modifier » ; sinon, la zone d'écriture est ouverte.
@@ -1616,7 +1627,7 @@ with tab_quiz:
         sigle_z = ch_z.sigle if ch_z.livre else ""
 
         mots_z = sum(len(m.texte.split()) for m in extraits_z)
-        tokens_z = int(mots_z * 1.4) + 800 + 1600 * min(nb_images, len(figs_z))
+        tokens_z = sum(estimer_tokens(m.texte) for m in extraits_z) + 800 + 1600 * min(nb_images, len(figs_z))
         d, c = montant(cout(2 * tokens_z, 4000))
         st.caption(T["quiz_estimation"].format(mots=f"{mots_z:,}".replace(",", " "),
                                                tokens=f"{tokens_z:,}".replace(",", " "), cout=d, cents=c))

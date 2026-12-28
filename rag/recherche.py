@@ -7,6 +7,11 @@ Fichiers attendus dans le dossier d'un chapitre (ex. chapitre16/) :
   table1-1.png / Tab-1-1.png       un tableau en image (légende « Table 1.1 … »)
   Panel2-1-A.png, Panel2-1-B.png…  les captures d'un Panel (encadré illustré d'Alberts), dans l'ordre
                                    des lettres ; légende facultative « Panel 2.1 titre »
+  plot2-91-A.png…         un graphique sans numéro dans le livre, produit par du code (Single-cell best practices) :
+                                   « Plot 2.91 » = chapitre 2, page 91 ; plusieurs images si la page en a plusieurs
+
+Dans rag-chXX.txt, un bloc de code est entouré de deux lignes « ~~~ » (ses lignes et retraits sont gardés),
+et une ligne courte qui commence par « ¶ » est un paragraphe, pas un titre.
 
 Plusieurs livres : les chapitres du livre principal (Janeway) sont directement dans la racine
 (~/immuno-data/chapitre16/…) ; chaque autre livre a son propre sous-dossier avec un fichier livre.txt
@@ -27,9 +32,9 @@ MOTS_PAR_MORCEAU = 300
 
 RE_SECTION = re.compile(r"^(\d+)-(\d+)$")          # ligne « 16-7 »
 # Légende d'une figure (« Fig. 16.7 … ») ou d'un tableau en image (« Table 1.1 … » ou « Table 1–1 … »).
-RE_LEGENDE = re.compile(r"^(Fig\.|Table|Panel)\s*(\d+)[.–-](\d+)[.:]?\s*(.*)$")
+RE_LEGENDE = re.compile(r"^(Fig\.|Table|Panel|Plot)\s*(\d+)[.–-](\d+)[.:]?\s*(.*)$")
 # Figures et tableaux cités dans le texte : « Fig. 16.7 », « Table 1–1 », « Tables 1.2 ».
-RE_FIG_CITEE = re.compile(r"(Figs?\.|Tables?|Panels?)\s*(\d+)[.–](\d+)")
+RE_FIG_CITEE = re.compile(r"(Figs?\.|Tables?|Panels?|Plots?)\s*(\d+)[.–](\d+)")
 
 
 def nom_figure(genre: str, chap: str, num: str) -> str:
@@ -38,6 +43,8 @@ def nom_figure(genre: str, chap: str, num: str) -> str:
         return f"Table {chap}.{num}"
     if genre.startswith("Panel"):
         return f"Panel {chap}.{num}"
+    if genre.startswith("Plot"):
+        return f"Plot {chap}.{num}"
     return f"Fig. {chap}.{num}"
 
 
@@ -51,6 +58,8 @@ def images_de(dossier: Path, genre: str, chap: str, num: str) -> list[Path]:
         motif = rf"tab(?:le)?-?{chap}-{num}(?:-?([a-z]+))?"   # Table4-1A.png, Table4-1B.png…
     elif genre.startswith("Panel"):
         motif = rf"panel-?{chap}-{num}(?:-?([a-z]+))?"
+    elif genre.startswith("Plot"):
+        motif = rf"plot-?{chap}-{num}(?:-?([a-z]+))?"
     else:
         motif = rf"fig-?{chap}-{num}"
     trouves = []
@@ -81,11 +90,13 @@ class Livre:
         titre: Molecular Biology of the Cell, Seventh Edition, by Bruce Alberts et al.
         court: Molecular Biology of the Cell
         sigle: MBoC
+        exemple: How are proteins imported into mitochondria?   (facultatif : question donnée en exemple)
     """
     titre: str
     court: str
     sigle: str
     dossier: Path
+    exemple: str = ""
 
 
 def lire_livre(dossier: str | Path) -> Livre:
@@ -100,7 +111,7 @@ def lire_livre(dossier: str | Path) -> Livre:
     titre = infos.get("titre") or infos.get("title") or dossier.name
     sigle = re.sub(r"\s+", "", infos.get("sigle") or infos.get("abbreviation") or dossier.name)
     court = infos.get("court") or infos.get("short") or titre.split(",")[0]
-    return Livre(titre=titre, court=court, sigle=sigle, dossier=dossier)
+    return Livre(titre=titre, court=court, sigle=sigle, dossier=dossier, exemple=infos.get("exemple", ""))
 
 
 @dataclass
@@ -113,6 +124,18 @@ class Chapitre:
     @property
     def sigle(self) -> str:
         return self.livre.sigle if self.livre else ""
+
+
+CLOTURE_CODE = "~~~"      # ligne qui ouvre et ferme un bloc de code
+
+
+def est_code(paragraphe: str) -> bool:
+    return paragraphe.startswith(CLOTURE_CODE)
+
+
+def code_de(paragraphe: str) -> str:
+    """Le code d'un paragraphe « ~~~ … ~~~ », sans ses clôtures."""
+    return paragraphe.removeprefix(CLOTURE_CODE).removesuffix(CLOTURE_CODE).strip("\n")
 
 
 def _est_titre(ligne: str) -> bool:
@@ -161,10 +184,31 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
         ))
         tampon.clear()
 
+    def ajouter_paragraphe(paragraphe: str) -> None:
+        # On coupe si le morceau devient trop long.
+        if tampon and sum(len(t.split()) for t in tampon) + len(paragraphe.split()) > MOTS_PAR_MORCEAU:
+            vider()
+        tampon.append(paragraphe)
+
     lignes = fichier_texte.read_text(encoding="utf-8").splitlines()
+    code: list[str] | None = None        # lignes du bloc de code en cours
     for brute in lignes:
         ligne = brute.strip()
         if not ligne:
+            continue
+        if ligne == CLOTURE_CODE:
+            if code is None:
+                code = []
+            else:
+                if code:
+                    ajouter_paragraphe("\n".join([CLOTURE_CODE, *code, CLOTURE_CODE]))
+                code = None
+            continue
+        if code is not None:
+            code.append(brute.rstrip())
+            continue
+        if ligne.startswith("¶"):
+            ajouter_paragraphe(ligne[1:].strip())
             continue
         m = RE_SECTION.match(ligne)
         if m:
@@ -182,10 +226,7 @@ def charger_chapitre(dossier: str | Path, sigle: str = "") -> list[Morceau]:
             section = f"{p}{chapitre} – {ligne.rstrip('.')}"
             cle = chapitre
             continue
-        # Paragraphe : on l'ajoute, et on coupe si le morceau devient trop long.
-        if tampon and sum(len(p.split()) for p in tampon) + len(ligne.split()) > MOTS_PAR_MORCEAU:
-            vider()
-        tampon.append(ligne)
+        ajouter_paragraphe(ligne)
     vider()
 
     # --- Légendes : un morceau par figure (ou tableau, ou Panel), relié à son ou ses images.
@@ -405,7 +446,8 @@ class Index:
 
 def texte_complet_chapitre(dossier: str | Path, sigle: str = "") -> str:
     """Tout le chapitre en un seul texte (sections dans l'ordre, puis les légendes des figures),
-    pour l'envoyer en entier à Claude (résumé de chapitre)."""
+    pour l'envoyer en entier à Claude (résumé de chapitre). Les blocs de code sont laissés de côté :
+    ils n'apportent rien à un résumé et représentent la plus grande partie du coût d'un livre de programmation."""
     parties: list[str] = []
     section_courante = None
     legendes: list[str] = []
@@ -416,7 +458,9 @@ def texte_complet_chapitre(dossier: str | Path, sigle: str = "") -> str:
         if m.section != section_courante:
             section_courante = m.section
             parties.append(f"## {m.section}")
-        parties.append(m.texte)
+        prose = "\n\n".join(t for t in m.texte.split("\n\n") if not est_code(t))
+        if prose:
+            parties.append(prose)
     if legendes:
         parties.append("## Figure legends")
         parties.extend(legendes)
