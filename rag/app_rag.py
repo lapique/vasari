@@ -51,6 +51,8 @@ TEXTES = {
                       "Pour garder ce titre, lancez avec RAG_TITRE=\"…\".",
         "choix_livre": "Livre",
         "tous_livres": "Tous les livres",
+        "lire_page": "Page (sélection longue, affichée en {n} parties)",
+        "lire_suite": "Suite : page {n}, à choisir en haut.",
         "titre_livre": "🔬 Questions-réponses : {court}",
         "titre_tous": "🔬 Questions-réponses en biologie",
         "sous_titre_tous": "Réponses tirées du texte et des figures des livres",
@@ -304,6 +306,8 @@ TEXTES = {
                       "To keep this title, start the app with RAG_TITRE=\"…\".",
         "choix_livre": "Book",
         "tous_livres": "All books",
+        "lire_page": "Page (long selection, shown in {n} parts)",
+        "lire_suite": "Continued on page {n}: choose it at the top.",
         "titre_livre": "🔬 {court} Q&A",
         "titre_tous": "🔬 Biology Q&A",
         "sous_titre_tous": "Answers drawn from the books' text and figures",
@@ -1211,6 +1215,35 @@ def morceaux_du_chapitre(dossier_chap: str, sigle: str) -> list:
     return charger_chapitre(dossier_chap, sigle)
 
 
+# Une page de l'onglet Lire ne dépasse pas ces limites. Au-delà de 500 éléments en attente d'envoi,
+# Streamlit abandonne le navigateur sans message : la page reste figée, même en changeant de chapitre.
+LIRE_MAX_ELEMENTS = 300
+LIRE_MAX_OCTETS = 15_000_000
+
+
+@st.cache_data(show_spinner=False)
+def pages_a_lire(dossier_chap: str, sigle: str, sections: tuple[str, ...]) -> list[list[str]]:
+    """Répartit les sections choisies en pages assez légères pour être affichées d'un coup."""
+    morceaux = morceaux_du_chapitre(dossier_chap, sigle)
+    legendes = {m.figure: m for m in morceaux if m.type == "figure"}
+    pages: list[list[str]] = []
+    elements = octets = 0
+    for sec in sections:
+        ms = [m for m in morceaux if m.type == "texte" and m.section == sec]
+        images = [i for f in dict.fromkeys(f for m in ms for f in m.figures_citees if f in legendes)
+                  for i in legendes[f].images]
+        # 10 : le titre, la traduction et la zone de notes ; 2 par image : l'image et sa légende.
+        e = 10 + sum(len(m.texte.split("\n\n")) for m in ms) + 2 * len(images)
+        o = sum(i.stat().st_size for i in images)
+        if not pages or elements + e > LIRE_MAX_ELEMENTS or octets + o > LIRE_MAX_OCTETS:
+            pages.append([])
+            elements = octets = 0
+        pages[-1].append(sec)
+        elements += e
+        octets += o
+    return pages
+
+
 def erreur_api(e: Exception) -> None:
     if isinstance(e, anthropic.AuthenticationError):
         st.error(T["err_cle"])
@@ -1394,6 +1427,14 @@ with tab_l:
         else:
             debut = fin = sections_l[0]
         choisies = sections_l[sections_l.index(debut):sections_l.index(fin) + 1]
+        pages_l = pages_a_lire(str(ch_l.dossier), ch_l.sigle, tuple(choisies))
+        page_l = 1
+        if len(pages_l) > 1:
+            page_l = st.selectbox(
+                T["lire_page"].format(n=len(pages_l)), range(1, len(pages_l) + 1),
+                format_func=lambda i: f"{i} / {len(pages_l)} : {court(pages_l[i - 1][0])}",
+                key=f"lire_page_{chap_l}_{debut}_{fin}")
+            choisies = pages_l[page_l - 1]
         legendes_l = {m.figure: m for m in morceaux_l if m.type == "figure"}
         nombre = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
 
@@ -1558,6 +1599,8 @@ with tab_l:
                         st.rerun()
                     if note:
                         c2.caption(T["notes_le"].format(date=note["date"]))
+        if page_l < len(pages_l):
+            st.caption(T["lire_suite"].format(n=page_l + 1))
 
 
 # Onglet Notes : toutes les notes des chapitres du livre choisi, dans l'ordre du livre, avec une recherche.
